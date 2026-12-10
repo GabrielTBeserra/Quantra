@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "description": "Command line interface for Quantra desktop applications (dev, build, package)",
   "bin": {
-    "quantra": "./bin/quantra.js",
-    "quantra-cli": "./bin/quantra.js"
+    "quantra": "bin/quantra.js",
+    "quantra-cli": "bin/quantra.js"
   },
   "main": "src/index.js",
   "files": [
