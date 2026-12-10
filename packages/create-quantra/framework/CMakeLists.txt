@@ -40,6 +40,8 @@ if(WIN32)
         oleaut32
         shell32
         shlwapi
+        winhttp
+        dbghelp
     )
 elseif(APPLE)
     message(STATUS "Configuring for macOS (Cocoa + WKWebView)")

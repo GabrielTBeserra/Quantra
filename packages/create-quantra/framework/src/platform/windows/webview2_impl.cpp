@@ -32,15 +32,6 @@ static std::string to_utf8(const std::wstring& wstr) {
     return result;
 }
 
-// Extract "scheme://host[:port]" origin prefix from a URL
-static std::string url_origin(const std::string& url) {
-    auto scheme_end = url.find("://");
-    if (scheme_end == std::string::npos) return "";
-    auto host_start = scheme_end + 3;
-    auto path_start = url.find('/', host_start);
-    return url.substr(0, path_start == std::string::npos ? url.size() : path_start);
-}
-
 WebView2Impl::WebView2Impl(HWND hwnd) : hwnd_(hwnd) {}
 
 WebView2Impl::~WebView2Impl() {
@@ -56,30 +47,36 @@ std::wstring WebView2Impl::user_data_folder(const WindowOptions& options) const 
 }
 
 void WebView2Impl::compute_allowed_origins(const WindowOptions& options) {
-    allowed_origins_.clear();
     // Custom scheme host (production dist serving)
-    allowed_origins_.push_back(to_wide("https://" + options.custom_scheme_host));
+    origin_policy_.add("https://" + options.custom_scheme_host);
     // Dev server origin (e.g. http://localhost:5173)
     if (!options.dev_url.empty()) {
-        std::string o = url_origin(options.dev_url);
-        if (!o.empty()) allowed_origins_.push_back(to_wide(o));
+        origin_policy_.add(OriginPolicy::origin_of(options.dev_url));
     }
     // Directly configured URL origin
     if (!options.url.empty()) {
-        std::string o = url_origin(options.url);
-        if (!o.empty()) allowed_origins_.push_back(to_wide(o));
+        origin_policy_.add(OriginPolicy::origin_of(options.url));
     }
     // User-declared extra origins
     for (const auto& o : options.allowed_origins) {
-        allowed_origins_.push_back(to_wide(o));
+        origin_policy_.add(o);
     }
 }
 
-bool WebView2Impl::is_origin_allowed(const std::wstring& source) const {
-    for (const auto& origin : allowed_origins_) {
-        if (source.rfind(origin, 0) == 0) return true;
-    }
-    return false;
+// Schemes that are always safe to navigate to internally.
+static bool is_internal_uri(const std::string& uri) {
+    return uri.rfind("about:", 0) == 0 || uri.rfind("data:", 0) == 0 ||
+           uri.rfind("devtools:", 0) == 0 || uri.rfind("edge:", 0) == 0;
+}
+
+bool WebView2Impl::is_navigation_allowed(const std::wstring& uri) const {
+    std::string u = to_utf8(uri);
+    if (is_internal_uri(u)) return true;
+    return origin_policy_.is_allowed(u);
+}
+
+void WebView2Impl::set_navigation_event_callback(std::function<void(const std::string&, const std::string&)> cb) {
+    navigation_cb_ = std::move(cb);
 }
 
 bool WebView2Impl::initialize(const WindowOptions& options, const std::string& preload_script) {
@@ -96,6 +93,7 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
     }
     CoTaskMemFree(browser_version);
 
+    dev_tools_ = options.dev_tools;
     compute_allowed_origins(options);
     std::wstring udf = user_data_folder(options);
     bool failed = false;
@@ -130,8 +128,8 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                                 return E_FAIL;
                             }
 
-                            // Query ICoreWebView2_3 for SetVirtualHostNameToFolderMapping
                             webview_.As(&webview2_3_);
+                            webview_.As(&webview2_10_); // may be null on older runtimes
 
                             // Configure Controller bounds
                             RECT bounds;
@@ -145,21 +143,33 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                                 settings->put_AreDevToolsEnabled(options.dev_tools ? TRUE : FALSE);
                                 settings->put_IsWebMessageEnabled(TRUE);
                                 settings->put_IsStatusBarEnabled(FALSE);
+                                settings->put_AreDefaultContextMenusEnabled(options.dev_tools ? TRUE : FALSE);
                             }
 
                             if (options.zoom_factor != 1.0) {
                                 controller_->put_ZoomFactor(options.zoom_factor);
                             }
 
-                            // Inject Preload IPC Bridge Script.
-                            // Note: injected into all frames (this SDK lacks the
-                            // top-frame-only Ex API), but IPC messages are gated
-                            // by the origin allowlist above — a cross-origin
-                            // iframe cannot reach native code.
+                            // Inject the IPC bridge ONLY into the main frame when
+                            // the runtime supports it — a cross-origin iframe must
+                            // never see window.__quantra__.
                             if (!preload_script.empty()) {
                                 std::wstring w_preload = to_wide(preload_script);
-                                webview_->AddScriptToExecuteOnDocumentCreated(
-                                    w_preload.c_str(), nullptr);
+                                bool injected_main_only = false;
+#if defined(COREWEBVIEW2_SCRIPT_INJECTED_FRAME_KIND_MAIN_FRAME_ONLY)
+                                if (webview2_10_) {
+                                    HRESULT hr_inj = webview2_10_->AddScriptToExecuteOnDocumentCreatedEx(
+                                        w_preload.c_str(), nullptr,
+                                        COREWEBVIEW2_SCRIPT_INJECTED_FRAME_KIND_MAIN_FRAME_ONLY);
+                                    injected_main_only = SUCCEEDED(hr_inj);
+                                }
+#endif
+                                if (!injected_main_only) {
+                                    // Fallback: all frames get the script, but IPC
+                                    // is still gated by the origin allowlist below.
+                                    webview_->AddScriptToExecuteOnDocumentCreated(
+                                        w_preload.c_str(), nullptr);
+                                }
                             }
 
                             // Register WebMessageReceived with origin check
@@ -169,7 +179,7 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                                     [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                                         LPWSTR source = nullptr;
                                         if (SUCCEEDED(args->get_Source(&source)) && source) {
-                                            if (!is_origin_allowed(source)) {
+                                            if (!origin_policy_.is_allowed(to_utf8(source))) {
                                                 log().warn("Blocked IPC message from disallowed origin: " + to_utf8(source));
                                                 CoTaskMemFree(source);
                                                 return S_OK;
@@ -248,6 +258,39 @@ void WebView2Impl::register_event_handlers() {
     if (!webview_) return;
     EventRegistrationToken token;
 
+    // Navigation allowlist — same policy as IPC. External http(s) links are
+    // cancelled (apps should use shell.open for external URLs).
+    webview_->add_NavigationStarting(
+        Callback<ICoreWebView2NavigationStartingEventHandler>(
+            [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                LPWSTR uri = nullptr;
+                if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
+                    if (!is_navigation_allowed(uri)) {
+                        log().warn("Blocked navigation to non-allowlisted URI: " + to_utf8(uri));
+                        args->put_Cancel(TRUE);
+                    } else if (navigation_cb_) {
+                        navigation_cb_("starting", to_utf8(uri));
+                    }
+                    CoTaskMemFree(uri);
+                }
+                return S_OK;
+            }
+        ).Get(), &token);
+
+    webview_->add_NavigationCompleted(
+        Callback<ICoreWebView2NavigationCompletedEventHandler>(
+            [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* /*args*/) -> HRESULT {
+                if (navigation_cb_ && webview_) {
+                    LPWSTR src = nullptr;
+                    if (SUCCEEDED(webview_->get_Source(&src)) && src) {
+                        navigation_cb_("completed", to_utf8(src));
+                        CoTaskMemFree(src);
+                    }
+                }
+                return S_OK;
+            }
+        ).Get(), &token);
+
     // target=_blank / window.open -> open in the user's default browser instead
     webview_->add_NewWindowRequested(
         Callback<ICoreWebView2NewWindowRequestedEventHandler>(
@@ -289,6 +332,55 @@ void WebView2Impl::register_event_handlers() {
                 return S_OK;
             }
         ).Get(), &token);
+
+    // Download progress — let the runtime's default UI handle it; logged here.
+    ComPtr<ICoreWebView2_4> wv4;
+    if (SUCCEEDED(webview_.As(&wv4)) && wv4) {
+        wv4->add_DownloadStarting(
+            Callback<ICoreWebView2DownloadStartingEventHandler>(
+                [](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+                    ComPtr<ICoreWebView2DownloadOperation> op;
+                    if (SUCCEEDED(args->get_DownloadOperation(&op)) && op) {
+                        LPWSTR uri = nullptr;
+                        if (SUCCEEDED(op->get_Uri(&uri)) && uri) {
+                            log().info("Download started: " + to_utf8(uri));
+                            CoTaskMemFree(uri);
+                        }
+                    }
+                    return S_OK;
+                }
+            ).Get(), &token);
+    }
+
+    // Browser right-click menu is already disabled via settings when
+    // devTools=false; also suppress it here when the runtime supports the event.
+    ComPtr<ICoreWebView2_11> wv11;
+    if (SUCCEEDED(webview_.As(&wv11)) && wv11 && !dev_tools_) {
+        wv11->add_ContextMenuRequested(
+            Callback<ICoreWebView2ContextMenuRequestedEventHandler>(
+                [](ICoreWebView2*, ICoreWebView2ContextMenuRequestedEventArgs* args) -> HRESULT {
+                    args->put_Handled(TRUE);
+                    return S_OK;
+                }
+            ).Get(), &token);
+    }
+
+    // Reject certificate errors — never silently continue on a bad cert.
+    ComPtr<ICoreWebView2_14> wv14;
+    if (SUCCEEDED(webview_.As(&wv14)) && wv14) {
+        wv14->add_ServerCertificateErrorDetected(
+            Callback<ICoreWebView2ServerCertificateErrorDetectedEventHandler>(
+                [](ICoreWebView2*, ICoreWebView2ServerCertificateErrorDetectedEventArgs* args) -> HRESULT {
+                    LPWSTR uri = nullptr;
+                    if (SUCCEEDED(args->get_RequestUri(&uri)) && uri) {
+                        log().warn("TLS certificate error, request denied: " + to_utf8(uri));
+                        CoTaskMemFree(uri);
+                    }
+                    args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL);
+                    return S_OK;
+                }
+            ).Get(), &token);
+    }
 }
 
 void WebView2Impl::navigate(const std::string& url) {

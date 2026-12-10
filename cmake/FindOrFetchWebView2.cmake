@@ -1,7 +1,7 @@
 # cmake/FindOrFetchWebView2.cmake
 include(FetchContent)
 
-set(WEBVIEW2_VERSION "1.0.2903.40" CACHE STRING "Microsoft WebView2 NuGet SDK version")
+set(WEBVIEW2_VERSION "1.0.3240.44" CACHE STRING "Microsoft WebView2 NuGet SDK version")
 
 if(NOT TARGET Microsoft::WebView2)
     message(STATUS "Fetching Microsoft Edge WebView2 SDK v${WEBVIEW2_VERSION}...")

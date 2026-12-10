@@ -31,6 +31,15 @@ public:
     json get_position() override;
     json get_size() override;
     void start_drag() override;
+    void set_position(int x, int y) override;
+    void set_always_on_top(bool flag) override;
+    void set_resizable(bool flag) override;
+    void set_tray(const std::string& icon_path, const std::string& tooltip) override;
+    void remove_tray() override;
+    void notify(const std::string& title, const std::string& body) override;
+    void set_tray_menu(const json& items) override;
+    void set_menu(const json& menu) override;
+    void set_menu_event_callback(std::function<void(const std::string&)> cb) override;
     void set_on_closed(std::function<void()> callback) override { on_closed_ = std::move(callback); }
     void set_window_event_callback(std::function<void(const std::string&, const json&)> cb) override {
         window_event_cb_ = std::move(cb);
@@ -42,10 +51,13 @@ public:
 
 private:
     void* ns_window_ = nullptr;
+    void* status_item_ = nullptr;   // NSStatusItem (tray)
+    json tray_menu_items_;
     std::shared_ptr<WKWebViewImpl> webview_;
     bool is_closed_ = false;
     std::function<void()> on_closed_;
     std::function<void(const std::string&, const json&)> window_event_cb_;
+    std::function<void(const std::string&)> menu_event_cb_;
 };
 
 } // namespace quantra

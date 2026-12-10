@@ -16,6 +16,14 @@ static void on_script_message(WebKitUserContentManager*, WebKitJavascriptResult*
     auto* self = static_cast<WebKitImpl*>(user_data);
     if (!self || !self->message_handler()) return;
 
+    // Origin allowlist — same policy as WebView2's Source check. A cross-origin
+    // iframe must not reach native code.
+    const gchar* uri = self->raw_view() ? webkit_web_view_get_uri(self->raw_view()) : nullptr;
+    if (uri && !self->origin_policy().is_allowed(uri)) {
+        log().warn(std::string("Blocked IPC message from disallowed origin: ") + uri);
+        return;
+    }
+
 #if WEBKIT_CHECK_VERSION(2, 22, 0)
     JSCValue* value = webkit_javascript_result_get_js_value(js_result);
     char* str_value = jsc_value_to_string(value);
@@ -62,7 +70,11 @@ static void on_uri_scheme_request(WebKitURISchemeRequest* request, gpointer user
     std::filesystem::path file = std::filesystem::path(self->dist_folder()) / rel.substr(1);
     std::error_code ec;
     if (!std::filesystem::exists(file, ec) || std::filesystem::is_directory(file, ec)) {
-        file = std::filesystem::path(self->dist_folder()) / "index.html"; // SPA fallback
+        // SPA fallback ONLY for extensionless routes — a missing asset with an
+        // extension (.js/.png/...) must 404, not return HTML.
+        if (file.extension().empty()) {
+            file = std::filesystem::path(self->dist_folder()) / "index.html";
+        }
     }
 
     std::string body;
@@ -80,6 +92,12 @@ static void on_uri_scheme_request(WebKitURISchemeRequest* request, gpointer user
 }
 
 bool WebKitImpl::initialize(const WindowOptions& options, const std::string& preload_script) {
+    origin_policy_.add("app://" + options.custom_scheme_host);
+    origin_policy_.add("https://" + options.custom_scheme_host);
+    if (!options.dev_url.empty()) origin_policy_.add(OriginPolicy::origin_of(options.dev_url));
+    if (!options.url.empty()) origin_policy_.add(OriginPolicy::origin_of(options.url));
+    for (const auto& o : options.allowed_origins) origin_policy_.add(o);
+
     web_context_ = webkit_web_context_get_default();
     WebKitUserContentManager* ucm = webkit_user_content_manager_new();
 

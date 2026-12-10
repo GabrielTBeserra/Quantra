@@ -3,6 +3,7 @@
 #ifdef __APPLE__
 
 #include <quantra/webview.hpp>
+#include <quantra/security.hpp>
 #include <string>
 #include <functional>
 
@@ -27,11 +28,13 @@ public:
 
     // called by the ObjC scheme handler
     const std::string& dist_folder() const { return dist_folder_; }
+    const OriginPolicy& origin_policy() const { return origin_policy_; }
 
 private:
     void* ns_window_ = nullptr;
     void* wk_webview_ = nullptr;
     std::string dist_folder_;
+    OriginPolicy origin_policy_;
     std::function<void(const std::string&)> message_handler_;
 };
 

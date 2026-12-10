@@ -1,5 +1,8 @@
 #include <windows.h>
 
+// Application icon (taskbar, window title bar, explorer)
+IDI_ICON1 ICON "res/app.ico"
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 1,0,0,0
  PRODUCTVERSION 1,0,0,0

@@ -33,6 +33,16 @@ public:
     virtual json get_size() { return {{"width", 0}, {"height", 0}}; }
     virtual void start_drag() {}         // begin native drag (frameless windows)
     virtual void set_zoom(double factor) { if (get_webview()) get_webview()->set_zoom_factor(factor); }
+    virtual void set_position(int /*x*/, int /*y*/) {}
+    virtual void set_always_on_top(bool /*flag*/) {}
+    virtual void set_skip_taskbar(bool /*flag*/) {}
+    virtual void set_resizable(bool /*flag*/) {}
+    // Click-through window (Windows: WS_EX_TRANSPARENT|WS_EX_LAYERED)
+    virtual void set_ignore_cursor_events(bool /*flag*/) {}
+
+    // Called from the app message pump — translate accelerator keys into
+    // menu commands. msg is a platform-native message (MSG* on Windows).
+    virtual bool translate_accelerator(void* /*msg*/) { return false; }
 
     // Called once when the native window is destroyed.
     virtual void set_on_closed(std::function<void()> /*callback*/) {}
@@ -45,6 +55,9 @@ public:
     virtual void set_tray(const std::string& /*icon_path*/, const std::string& /*tooltip*/) {}
     virtual void remove_tray() {}
     virtual void notify(const std::string& /*title*/, const std::string& /*body*/) {}
+    // Right-click tray popup menu: [{id,label,enabled}]; clicks arrive as
+    // the "tray:menu" window event with payload {id}.
+    virtual void set_tray_menu(const json& /*items*/) {}
 
     // Native menu bar: [{label, submenu:[{id,label}]}]; selection reported
     // through set_menu_event_callback with the item id.

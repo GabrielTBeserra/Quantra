@@ -1,6 +1,7 @@
 #ifdef __linux__
 
 #include "gtk_window.hpp"
+#include <cstdio>
 
 namespace quantra {
 
@@ -171,6 +172,92 @@ void* GtkWindowImpl::get_native_handle() {
 
 std::shared_ptr<IWebView> GtkWindowImpl::get_webview() {
     return webview_;
+}
+
+// ---------- extras ----------
+
+void GtkWindowImpl::set_position(int x, int y) {
+    if (window_) gtk_window_move(GTK_WINDOW(window_), x, y);
+}
+
+void GtkWindowImpl::set_always_on_top(bool flag) {
+    if (window_) gtk_window_set_keep_above(GTK_WINDOW(window_), flag ? TRUE : FALSE);
+}
+
+void GtkWindowImpl::set_skip_taskbar(bool flag) {
+    if (window_) gtk_window_set_skip_taskbar_hint(GTK_WINDOW(window_), flag ? TRUE : FALSE);
+}
+
+void GtkWindowImpl::set_resizable(bool flag) {
+    if (window_) gtk_window_set_resizable(GTK_WINDOW(window_), flag ? TRUE : FALSE);
+}
+
+// GtkStatusIcon is deprecated in GTK3 but still the only portable tray API
+// that works without an AppIndicator dependency.
+void GtkWindowImpl::set_tray(const std::string& icon_path, const std::string& tooltip) {
+    if (tray_) remove_tray();
+    tray_ = icon_path.empty()
+        ? gtk_status_icon_new_from_icon_name("application-x-executable")
+        : gtk_status_icon_new_from_file(icon_path.c_str());
+    if (tray_ && !tooltip.empty()) {
+        gtk_status_icon_set_tooltip_text(tray_, tooltip.c_str());
+    }
+    if (tray_) {
+        g_signal_connect_swapped(tray_, "activate",
+            G_CALLBACK(+[](gpointer d) {
+                static_cast<GtkWindowImpl*>(d)->emit_window_event("tray:click");
+            }), this);
+        g_signal_connect(tray_, "popup-menu", G_CALLBACK(+[](GtkStatusIcon*, guint, guint32, gpointer d) {
+            auto* self = static_cast<GtkWindowImpl*>(d);
+            if (!self->tray_menu_items_.is_array()) return;
+            GtkWidget* menu = gtk_menu_new();
+            for (const auto& it : self->tray_menu_items_) {
+                if (it.value("type", "") == "separator") {
+                    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+                    continue;
+                }
+                std::string label = it.value("label", it.value("id", ""));
+                std::string id = it.value("id", label);
+                GtkWidget* mi = gtk_menu_item_new_with_label(label.c_str());
+                gtk_widget_set_sensitive(mi, it.value("enabled", true));
+                g_object_set_data_full(G_OBJECT(mi), "quantra-id", g_strdup(id.c_str()), g_free);
+                g_signal_connect(mi, "activate", G_CALLBACK(+[](GtkMenuItem* item, gpointer d) {
+                    const gchar* mid = (const gchar*)g_object_get_data(G_OBJECT(item), "quantra-id");
+                    if (mid) static_cast<GtkWindowImpl*>(d)->emit_tray_menu(mid);
+                }), self);
+                gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+            }
+            gtk_widget_show_all(menu);
+            gtk_menu_popup_at_pointer(GTK_MENU(menu), nullptr);
+        }), this);
+    }
+}
+
+void GtkWindowImpl::remove_tray() {
+    if (tray_) {
+        g_object_unref(tray_);
+        tray_ = nullptr;
+    }
+}
+
+void GtkWindowImpl::set_tray_menu(const json& items) {
+    if (items.is_array()) tray_menu_items_ = items;
+}
+
+void GtkWindowImpl::set_menu(const json& menu) {
+    // A real GtkMenuBar needs the webview reparented into a GtkVBox —
+    // tracked as a follow-up; keep the items for future use.
+    (void)menu;
+    fprintf(stderr, "[Quantra] quantra:menu_set is not yet implemented on Linux\n");
+}
+
+void GtkWindowImpl::notify(const std::string& title, const std::string& body) {
+    // notify-send via g_spawn — works on any freedesktop-compliant DE without libnotify.
+    gchar* quoted_t = g_shell_quote(title.c_str());
+    gchar* quoted_b = g_shell_quote(body.c_str());
+    gchar* cmd = g_strdup_printf("notify-send %s %s", quoted_t, quoted_b);
+    g_spawn_command_line_async(cmd, nullptr);
+    g_free(quoted_t); g_free(quoted_b); g_free(cmd);
 }
 
 } // namespace quantra

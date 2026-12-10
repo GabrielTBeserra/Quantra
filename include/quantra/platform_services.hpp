@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <functional>
 #include <quantra/types.hpp>
 
 namespace quantra::platform {
@@ -20,8 +21,9 @@ std::string expand_path(const std::string& spec);
 // Open a file/URL with the OS default handler. Returns false + sets err on failure.
 bool shell_open(const std::string& target, std::string& err);
 
-std::string clipboard_read_text();
-bool clipboard_write_text(const std::string& text, std::string& err);
+// owner: native window handle to associate the clipboard with (HWND, may be nullptr).
+std::string clipboard_read_text(void* owner = nullptr);
+bool clipboard_write_text(const std::string& text, std::string& err, void* owner = nullptr);
 
 // parent is a native window handle (HWND on Windows, may be nullptr).
 // Return {cancelled:true} or {paths:[...]} / {path:"..."}
@@ -37,5 +39,22 @@ std::string context_menu(void* parent, const json& items, int x, int y);
 // running (the existing window is focused before returning).
 bool acquire_single_instance(const std::string& app_name);
 void release_single_instance();
+
+// Register URI schemes (e.g. "myapp" -> myapp://) pointing at this exe (Windows).
+void register_protocols(const std::string& app_name, const std::vector<std::string>& schemes);
+// Forward a deep-link URL to the already-running instance (Windows).
+void forward_deep_link(const std::string& app_name, const std::string& url);
+
+// Install an unhandled-exception crash handler that writes a minidump under
+// the app's crash directory (Windows: %LOCALAPPDATA%/Quantra/<app>/crashes).
+void install_crash_handler(const std::string& app_name);
+
+// HTTP(S) request via the OS stack (WinHTTP on Windows — bypasses web CORS).
+// args: {method, url, headers:{}, body, timeoutMs}
+// resolve receives {status, statusText, headers:{}, bodyText} or
+// {status, headers:{}, bodyBase64} when the response isn't UTF-8 text.
+void http_request(const json& args,
+                  std::function<void(const json&)> resolve,
+                  std::function<void(const std::string&)> reject);
 
 } // namespace quantra::platform
