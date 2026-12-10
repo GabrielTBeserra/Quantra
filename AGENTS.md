@@ -18,7 +18,11 @@ src/platform/macos/       # Cocoa + WKWebView implementation, Obj-C++ (untested)
 cmake/FindOrFetchWebView2.cmake  # Downloads WebView2 SDK via NuGet on Windows
 packages/api/             # quantra-api — frontend TS SDK (invoke/emit/listen)
 packages/cli/             # quantra-cli — `quantra dev|build|package` commands
-packages/create-quantra/  # create-quantra — project scaffolder + templates
+packages/create-quantra/  # create-quantra — scaffolder + templates + framework/
+                          # framework/ = VENDORED copy of the whole C++ core
+                          # (include/, src/, cmake/, CMakeLists.txt, third_party/nlohmann)
+                          # copied into every generated app as src-cpp/quantra/
+                          # KEEP IN SYNC with include/ + src/ when the core changes!
 templates/                # Mirror of create-quantra/templates (keep in sync!)
 examples/hello_world/     # Example app built by root CMakeLists
 docs/                     # VitePress docs site (deployed to GitHub Pages)
@@ -71,6 +75,7 @@ npm run package  # produces out/*.zip release artifact
 - **Docs package needs `"type": "module"`** (VitePress is ESM-only).
 - `pwsh.exe` is NOT available on the dev machine — PowerShell copy steps fail non-fatally; keep them optional.
 - `templates/` and `packages/create-quantra/templates/` are two copies — **edit both or keep them in sync**.
+- **Generated apps are fully standalone**: the scaffolder vendors the entire C++ core into `src-cpp/quantra/`. No FetchContent, no git clone at configure time. If you change `include/` or `src/`, mirror it into `packages/create-quantra/framework/`.
 - `packages/api` build emits both CJS (`dist/index.js`) and ESM (`dist/index.mjs`) via `tsconfig.esm.json` — don't break the two-step `npm run build`.
 
 ## Publishing (npm)
