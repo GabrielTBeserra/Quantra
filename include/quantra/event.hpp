@@ -1,6 +1,8 @@
 #pragma once
 
 #include <quantra/types.hpp>
+#include <exception>
+#include <iostream>
 #include <unordered_map>
 #include <vector>
 #include <mutex>
@@ -45,7 +47,11 @@ public:
         for (const auto& cb : callbacks) {
             try {
                 cb(payload);
-            } catch (...) {}
+            } catch (const std::exception& e) {
+                std::cerr << "[Quantra] Event listener threw for '" << event << "': " << e.what() << "\n";
+            } catch (...) {
+                std::cerr << "[Quantra] Event listener threw unknown exception for '" << event << "'\n";
+            }
         }
     }
 

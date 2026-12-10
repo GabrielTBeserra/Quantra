@@ -1,6 +1,8 @@
 #include <quantra/ipc.hpp>
 #include <quantra/webview.hpp>
-#include <iostream>
+#include <quantra/logger.hpp>
+#include <quantra/version.hpp>
+#include <atomic>
 
 namespace quantra {
 
@@ -17,6 +19,32 @@ void IPCDispatcher::register_async_handler(const std::string& cmd, AsyncCommandH
     async_handlers_[cmd] = std::move(handler);
 }
 
+void IPCDispatcher::register_internal_handler(const std::string& cmd, InternalCommandHandler handler) {
+    std::lock_guard<std::mutex> lock(handlers_mutex_);
+    internal_handlers_[cmd] = std::move(handler);
+}
+
+void IPCDispatcher::register_internal_async_handler(const std::string& cmd, InternalAsyncCommandHandler handler) {
+    std::lock_guard<std::mutex> lock(handlers_mutex_);
+    internal_async_handlers_[cmd] = std::move(handler);
+}
+
+void IPCDispatcher::set_event_relay(std::function<void(const std::string&, const json&)> relay) {
+    event_relay_ = std::move(relay);
+}
+
+static void send_error(std::shared_ptr<IWebView> webview, uint64_t callback_id,
+                       const std::string& code, const std::string& message) {
+    if (!webview) return;
+    json resp = {
+        {"type", "response"},
+        {"callbackId", callback_id},
+        {"status", "error"},
+        {"error", {{"code", code}, {"message", message}}}
+    };
+    webview->post_message(resp.dump());
+}
+
 void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_ptr<IWebView> webview) {
     if (!webview) return;
 
@@ -24,7 +52,8 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
     try {
         msg = json::parse(raw_message);
     } catch (const std::exception& e) {
-        std::cerr << "[Quantra IPC] JSON parse error: " << e.what() << "\n";
+        log().warn(std::string("IPC JSON parse error: ") + e.what());
+        send_error(webview, 0, "PARSE_ERROR", e.what());
         return;
     }
 
@@ -34,6 +63,10 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
         std::string event = msg.value("event", "");
         json payload = msg.value("payload", json::object());
         event_bus_.emit(event, payload);
+        // Relay back to webviews so JS listeners receive JS-emitted events too
+        if (event_relay_) {
+            event_relay_(event, payload);
+        }
         return;
     }
 
@@ -44,23 +77,26 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
 
         CommandHandler sync_fn = nullptr;
         AsyncCommandHandler async_fn = nullptr;
+        InternalCommandHandler internal_fn = nullptr;
+        InternalAsyncCommandHandler internal_async_fn = nullptr;
 
         {
             std::lock_guard<std::mutex> lock(handlers_mutex_);
             auto sync_it = sync_handlers_.find(cmd);
-            if (sync_it != sync_handlers_.end()) {
-                sync_fn = sync_it->second;
-            } else {
-                auto async_it = async_handlers_.find(cmd);
-                if (async_it != async_handlers_.end()) {
-                    async_fn = async_it->second;
-                }
-            }
+            if (sync_it != sync_handlers_.end()) sync_fn = sync_it->second;
+            auto async_it = async_handlers_.find(cmd);
+            if (async_it != async_handlers_.end()) async_fn = async_it->second;
+            auto int_it = internal_handlers_.find(cmd);
+            if (int_it != internal_handlers_.end()) internal_fn = int_it->second;
+            auto int_async_it = internal_async_handlers_.find(cmd);
+            if (int_async_it != internal_async_handlers_.end()) internal_async_fn = int_async_it->second;
         }
 
-        if (sync_fn) {
+        if (internal_fn) {
+            // Built-ins run on the caller thread (UI thread): they perform
+            // window/OS operations that require it.
             try {
-                json result = sync_fn(payload);
+                json result = internal_fn(payload, webview);
                 json resp = {
                     {"type", "response"},
                     {"callbackId", callback_id},
@@ -69,18 +105,51 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
                 };
                 webview->post_message(resp.dump());
             } catch (const std::exception& e) {
+                send_error(webview, callback_id, "HANDLER_ERROR", e.what());
+            }
+        } else if (internal_async_fn) {
+            auto resolved = std::make_shared<std::atomic<bool>>(false);
+            auto resolve = [resolved, callback_id, webview](const json& res) {
+                if (resolved->exchange(true)) return;
                 json resp = {
                     {"type", "response"},
                     {"callbackId", callback_id},
-                    {"status", "error"},
-                    {"error", e.what()}
+                    {"status", "ok"},
+                    {"payload", res}
                 };
                 webview->post_message(resp.dump());
+            };
+            auto reject = [resolved, callback_id, webview](const std::string& err) {
+                if (resolved->exchange(true)) return;
+                send_error(webview, callback_id, "HANDLER_ERROR", err);
+            };
+            try {
+                internal_async_fn(payload, webview, resolve, reject);
+            } catch (const std::exception& e) {
+                reject(e.what());
             }
+        } else if (sync_fn) {
+            // User sync handlers are offloaded to the pool so a slow handler
+            // never freezes the webview UI thread.
+            thread_pool_.enqueue([sync_fn, payload, callback_id, webview]() {
+                try {
+                    json result = sync_fn(payload);
+                    json resp = {
+                        {"type", "response"},
+                        {"callbackId", callback_id},
+                        {"status", "ok"},
+                        {"payload", result}
+                    };
+                    webview->post_message(resp.dump());
+                } catch (const std::exception& e) {
+                    send_error(webview, callback_id, "HANDLER_ERROR", e.what());
+                }
+            });
         } else if (async_fn) {
-            // Run on worker thread to keep UI loop non-blocking
-            thread_pool_.enqueue([async_fn, payload, callback_id, webview]() {
-                auto resolve = [callback_id, webview](const json& res) {
+            auto resolved = std::make_shared<std::atomic<bool>>(false);
+            thread_pool_.enqueue([async_fn, payload, callback_id, webview, resolved]() {
+                auto resolve = [resolved, callback_id, webview](const json& res) {
+                    if (resolved->exchange(true)) return;
                     json resp = {
                         {"type", "response"},
                         {"callbackId", callback_id},
@@ -90,14 +159,9 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
                     webview->post_message(resp.dump());
                 };
 
-                auto reject = [callback_id, webview](const std::string& err) {
-                    json resp = {
-                        {"type", "response"},
-                        {"callbackId", callback_id},
-                        {"status", "error"},
-                        {"error", err}
-                    };
-                    webview->post_message(resp.dump());
+                auto reject = [resolved, callback_id, webview](const std::string& err) {
+                    if (resolved->exchange(true)) return;
+                    send_error(webview, callback_id, "HANDLER_ERROR", err);
                 };
 
                 try {
@@ -107,15 +171,13 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
                 }
             });
         } else {
-            json resp = {
-                {"type", "response"},
-                {"callbackId", callback_id},
-                {"status", "error"},
-                {"error", "Command not found: " + cmd}
-            };
-            webview->post_message(resp.dump());
+            log().warn("IPC command not found: " + cmd);
+            send_error(webview, callback_id, "NOT_FOUND", "Command not found: " + cmd);
         }
+        return;
     }
+
+    log().warn("IPC message with unknown type: '" + type + "'");
 }
 
 void IPCDispatcher::emit_to_webview(const std::string& event, const json& payload, std::shared_ptr<IWebView> webview) {
@@ -132,6 +194,9 @@ std::string IPCDispatcher::get_client_script() {
     return R"JS(
 (function() {
     if (window.__quantra__) return;
+
+    var PROTOCOL_VERSION = )JS" + std::to_string(QUANTRA_IPC_PROTOCOL_VERSION) + R"JS(;
+    var INVOKE_TIMEOUT_MS = 30000;
 
     let _nextId = 1;
     const _callbacks = new Map();
@@ -163,10 +228,14 @@ std::string IPCDispatcher::get_client_script() {
             const cb = _callbacks.get(data.callbackId);
             if (cb) {
                 _callbacks.delete(data.callbackId);
+                clearTimeout(cb.timer);
                 if (data.status === 'ok') {
                     cb.resolve(data.payload);
                 } else {
-                    cb.reject(new Error(data.error || 'Unknown native error'));
+                    const errData = (data.error && typeof data.error === 'object') ? data.error : { code: 'ERROR', message: String(data.error || 'Unknown native error') };
+                    const err = new Error(errData.message);
+                    err.code = errData.code;
+                    cb.reject(err);
                 }
             }
         } else if (data.type === 'event') {
@@ -187,10 +256,19 @@ std::string IPCDispatcher::get_client_script() {
     }
 
     window.__quantra__ = {
-        invoke: function(cmd, payload = {}) {
+        protocolVersion: PROTOCOL_VERSION,
+        invoke: function(cmd, payload = {}, opts = {}) {
             return new Promise((resolve, reject) => {
                 const callbackId = _nextId++;
-                _callbacks.set(callbackId, { resolve, reject });
+                const timeoutMs = typeof opts.timeout === 'number' ? opts.timeout : INVOKE_TIMEOUT_MS;
+                const timer = setTimeout(() => {
+                    if (_callbacks.delete(callbackId)) {
+                        const err = new Error('invoke "' + cmd + '" timed out after ' + timeoutMs + 'ms');
+                        err.code = 'TIMEOUT';
+                        reject(err);
+                    }
+                }, timeoutMs);
+                _callbacks.set(callbackId, { resolve, reject, timer });
                 _postNative({
                     type: 'invoke',
                     cmd: cmd,

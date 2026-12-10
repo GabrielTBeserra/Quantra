@@ -1,6 +1,6 @@
 {
   "name": "create-quantra",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Scaffold a high-performance Quantra desktop application with Vite and modern C++20",
   "bin": {
     "create-quantra": "bin/index.js"

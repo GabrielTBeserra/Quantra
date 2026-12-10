@@ -18,18 +18,28 @@ public:
     bool initialize(const WindowOptions& options, const std::string& preload_script);
 
     void navigate(const std::string& url) override;
-    void eval_js(const std::string& script) override;
+    void eval_js(const std::string& script,
+                 std::function<void(const std::string& result_json)> on_result = nullptr) override;
     void post_message(const std::string& json_str) override;
     void set_virtual_host_folder(const std::string& host_name, const std::string& folder_path) override;
     void set_message_handler(std::function<void(const std::string&)> handler) override;
     void* get_native_view() override;
+    void set_zoom_factor(double factor) override;
+    double get_zoom_factor() override;
 
     GtkWidget* get_widget() const { return webview_widget_; }
+
+    // used by the C callbacks below
+    std::function<void(const std::string&)>& message_handler() { return message_handler_; }
+    const std::string& dist_folder() const { return dist_folder_; }
 
 private:
     GtkWidget* parent_window_ = nullptr;
     GtkWidget* webview_widget_ = nullptr;
     WebKitWebView* webview_ = nullptr;
+    WebKitWebContext* web_context_ = nullptr;
+    std::string dist_folder_;
+    std::string scheme_host_;
     std::function<void(const std::string&)> message_handler_;
 };
 

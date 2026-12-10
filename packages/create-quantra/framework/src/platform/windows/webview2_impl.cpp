@@ -1,6 +1,8 @@
 #ifdef _WIN32
 
 #include "webview2_impl.hpp"
+#include <quantra/logger.hpp>
+#include <quantra/platform_services.hpp>
 #include <iostream>
 #include <filesystem>
 
@@ -24,10 +26,19 @@ static std::string to_utf8(const std::wstring& wstr) {
     int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
     std::string result(size, 0);
     WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &result[0], size, nullptr, nullptr);
-    if (!result.empty() && result.back() == '\0') {
+    if (!result.empty() && result.back() == L'\0') {
         result.pop_back();
     }
     return result;
+}
+
+// Extract "scheme://host[:port]" origin prefix from a URL
+static std::string url_origin(const std::string& url) {
+    auto scheme_end = url.find("://");
+    if (scheme_end == std::string::npos) return "";
+    auto host_start = scheme_end + 3;
+    auto path_start = url.find('/', host_start);
+    return url.substr(0, path_start == std::string::npos ? url.size() : path_start);
 }
 
 WebView2Impl::WebView2Impl(HWND hwnd) : hwnd_(hwnd) {}
@@ -38,17 +49,60 @@ WebView2Impl::~WebView2Impl() {
     }
 }
 
-bool WebView2Impl::initialize(const WindowOptions& options, const std::string& preload_script) {
-    bool failed = false;
-
-    // Use a local app data folder for user data cache
+std::wstring WebView2Impl::user_data_folder(const WindowOptions& options) const {
     wchar_t local_app_data[MAX_PATH];
     GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, MAX_PATH);
-    std::wstring user_data_folder = std::wstring(local_app_data) + L"\\QuantraCache";
+    return std::wstring(local_app_data) + L"\\Quantra\\" + to_wide(options.app_name);
+}
+
+void WebView2Impl::compute_allowed_origins(const WindowOptions& options) {
+    allowed_origins_.clear();
+    // Custom scheme host (production dist serving)
+    allowed_origins_.push_back(to_wide("https://" + options.custom_scheme_host));
+    // Dev server origin (e.g. http://localhost:5173)
+    if (!options.dev_url.empty()) {
+        std::string o = url_origin(options.dev_url);
+        if (!o.empty()) allowed_origins_.push_back(to_wide(o));
+    }
+    // Directly configured URL origin
+    if (!options.url.empty()) {
+        std::string o = url_origin(options.url);
+        if (!o.empty()) allowed_origins_.push_back(to_wide(o));
+    }
+    // User-declared extra origins
+    for (const auto& o : options.allowed_origins) {
+        allowed_origins_.push_back(to_wide(o));
+    }
+}
+
+bool WebView2Impl::is_origin_allowed(const std::wstring& source) const {
+    for (const auto& origin : allowed_origins_) {
+        if (source.rfind(origin, 0) == 0) return true;
+    }
+    return false;
+}
+
+bool WebView2Impl::initialize(const WindowOptions& options, const std::string& preload_script) {
+    // Detect missing WebView2 Runtime early with a clear message
+    LPWSTR browser_version = nullptr;
+    if (FAILED(GetAvailableCoreWebView2BrowserVersionString(nullptr, &browser_version)) || !browser_version) {
+        std::cerr << "[Quantra] WebView2 Runtime is not installed.\n"
+                     "Download it from: https://developer.microsoft.com/microsoft-edge/webview2\n";
+        MessageBoxW(hwnd_,
+            L"Microsoft Edge WebView2 Runtime is required but not installed.\n"
+            L"Download it from:\nhttps://developer.microsoft.com/microsoft-edge/webview2",
+            L"Quantra", MB_ICONERROR | MB_OK);
+        return false;
+    }
+    CoTaskMemFree(browser_version);
+
+    compute_allowed_origins(options);
+    std::wstring udf = user_data_folder(options);
+    bool failed = false;
 
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr,
-        user_data_folder.c_str(),
+        udf.c_str(),
         nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this, options, preload_script, &failed](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
@@ -93,22 +147,35 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                                 settings->put_IsStatusBarEnabled(FALSE);
                             }
 
-                            // Inject Preload IPC Bridge Script
+                            if (options.zoom_factor != 1.0) {
+                                controller_->put_ZoomFactor(options.zoom_factor);
+                            }
+
+                            // Inject Preload IPC Bridge Script.
+                            // Note: injected into all frames (this SDK lacks the
+                            // top-frame-only Ex API), but IPC messages are gated
+                            // by the origin allowlist above — a cross-origin
+                            // iframe cannot reach native code.
                             if (!preload_script.empty()) {
                                 std::wstring w_preload = to_wide(preload_script);
                                 webview_->AddScriptToExecuteOnDocumentCreated(
-                                    w_preload.c_str(),
-                                    Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
-                                        [](HRESULT, PCWSTR) -> HRESULT { return S_OK; }
-                                    ).Get()
-                                );
+                                    w_preload.c_str(), nullptr);
                             }
 
-                            // Register WebMessageReceived
+                            // Register WebMessageReceived with origin check
                             EventRegistrationToken token;
                             webview_->add_WebMessageReceived(
                                 Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                                     [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                                        LPWSTR source = nullptr;
+                                        if (SUCCEEDED(args->get_Source(&source)) && source) {
+                                            if (!is_origin_allowed(source)) {
+                                                log().warn("Blocked IPC message from disallowed origin: " + to_utf8(source));
+                                                CoTaskMemFree(source);
+                                                return S_OK;
+                                            }
+                                            CoTaskMemFree(source);
+                                        }
                                         LPWSTR raw_msg = nullptr;
                                         if (SUCCEEDED(args->TryGetWebMessageAsString(&raw_msg)) && raw_msg) {
                                             std::string utf8_msg = to_utf8(raw_msg);
@@ -122,6 +189,8 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                                 ).Get(),
                                 &token
                             );
+
+                            register_event_handlers();
 
                             // Setup dist folder mapping if provided
                             if (!options.dist_path.empty()) {
@@ -141,6 +210,8 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                                 }
                                 if (!p.empty()) {
                                     set_virtual_host_folder(options.custom_scheme_host, p.string());
+                                } else {
+                                    log().warn("distPath configured but folder not found: " + options.dist_path);
                                 }
                             }
 
@@ -173,25 +244,107 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
     return initialized_;
 }
 
+void WebView2Impl::register_event_handlers() {
+    if (!webview_) return;
+    EventRegistrationToken token;
+
+    // target=_blank / window.open -> open in the user's default browser instead
+    webview_->add_NewWindowRequested(
+        Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+                LPWSTR uri = nullptr;
+                if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
+                    std::string err;
+                    platform::shell_open(to_utf8(uri), err);
+                    CoTaskMemFree(uri);
+                }
+                args->put_Handled(TRUE);
+                return S_OK;
+            }
+        ).Get(), &token);
+
+    // Deny permissions (camera, geo, downloads) by default — apps must opt in later
+    webview_->add_PermissionRequested(
+        Callback<ICoreWebView2PermissionRequestedEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
+                COREWEBVIEW2_PERMISSION_KIND kind;
+                args->get_PermissionKind(&kind);
+                log().info("WebView2 permission denied: kind " + std::to_string(static_cast<int>(kind)));
+                args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                return S_OK;
+            }
+        ).Get(), &token);
+
+    // WebView2 process crashes — log clearly instead of a silent blank window
+    webview_->add_ProcessFailed(
+        Callback<ICoreWebView2ProcessFailedEventHandler>(
+            [this](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
+                COREWEBVIEW2_PROCESS_FAILED_KIND kind;
+                args->get_ProcessFailedKind(&kind);
+                std::cerr << "[Quantra] WebView2 process failed (kind "
+                          << static_cast<int>(kind) << ")\n";
+                if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED && webview_) {
+                    webview_->Reload();
+                }
+                return S_OK;
+            }
+        ).Get(), &token);
+}
+
 void WebView2Impl::navigate(const std::string& url) {
-    if (!webview_) {
-        pending_url_ = url;
-        return;
-    }
+    if (!webview_) return;
     std::wstring w_url = to_wide(url);
     webview_->Navigate(w_url.c_str());
 }
 
-void WebView2Impl::eval_js(const std::string& script) {
-    if (!webview_) return;
+void WebView2Impl::eval_js(const std::string& script,
+                            std::function<void(const std::string&)> on_result) {
+    if (!webview_) {
+        if (on_result) on_result("null");
+        return;
+    }
     std::wstring w_script = to_wide(script);
-    webview_->ExecuteScript(w_script.c_str(), nullptr);
+    if (!on_result) {
+        webview_->ExecuteScript(w_script.c_str(), nullptr);
+        return;
+    }
+    webview_->ExecuteScript(
+        w_script.c_str(),
+        Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+            [on_result](HRESULT, LPCWSTR result_json) -> HRESULT {
+                on_result(result_json ? to_utf8(result_json) : "null");
+                return S_OK;
+            }
+        ).Get()
+    );
 }
 
 void WebView2Impl::post_message(const std::string& json_str) {
+    // Marshal to the UI thread — WebView2 calls from worker threads are UB.
+    {
+        std::lock_guard<std::mutex> lock(post_mutex_);
+        if (post_queue_.size() >= kMaxQueuedPosts) {
+            post_queue_.pop_front();
+            if (!warned_backpressure_) {
+                warned_backpressure_ = true;
+                log().warn("WebView post queue full — dropping oldest messages (backpressure)");
+            }
+        }
+        post_queue_.push_back(to_wide(json_str));
+    }
+    PostMessageW(hwnd_, WM_QUANTRA_POST_WEBVIEW, 0, 0);
+}
+
+void WebView2Impl::drain_post_queue() {
+    std::deque<std::wstring> batch;
+    {
+        std::lock_guard<std::mutex> lock(post_mutex_);
+        batch.swap(post_queue_);
+    }
     if (!webview_) return;
-    std::wstring w_msg = to_wide(json_str);
-    webview_->PostWebMessageAsString(w_msg.c_str());
+    for (auto& msg : batch) {
+        webview_->PostWebMessageAsJson(msg.c_str());
+    }
 }
 
 void WebView2Impl::set_virtual_host_folder(const std::string& host_name, const std::string& folder_path) {
@@ -225,6 +378,20 @@ void WebView2Impl::resize(int width, int height) {
         RECT bounds = {0, 0, width, height};
         controller_->put_Bounds(bounds);
     }
+}
+
+void WebView2Impl::set_zoom_factor(double factor) {
+    if (controller_) {
+        controller_->put_ZoomFactor(factor);
+    }
+}
+
+double WebView2Impl::get_zoom_factor() {
+    double factor = 1.0;
+    if (controller_) {
+        controller_->get_ZoomFactor(&factor);
+    }
+    return factor;
 }
 
 } // namespace quantra

@@ -30,6 +30,8 @@ CocoaWindowImpl::CocoaWindowImpl(const WindowOptions& options, const std::string
         webview_->navigate(options.dev_url);
     } else if (!options.url.empty()) {
         webview_->navigate(options.url);
+    } else if (!options.dist_path.empty()) {
+        webview_->navigate("app://" + options.custom_scheme_host + "/index.html");
     }
 
     [window makeKeyAndOrderFront:nil];
@@ -40,7 +42,41 @@ CocoaWindowImpl::CocoaWindowImpl(const WindowOptions& options, const std::string
                                                        queue:[NSOperationQueue mainQueue]
                                                   usingBlock:^(NSNotification*) {
         is_closed_ = true;
-        [NSApp terminate:nil];
+        emit_window_event("closed");
+        invoke_on_closed();
+        if ([NSApp windows].count <= 1) {
+            [NSApp terminate:nil];
+        }
+    }];
+
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidResizeNotification
+                                                      object:window
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification*) {
+        NSRect f = [window frame];
+        emit_window_event("resize", {{"width", f.size.width}, {"height", f.size.height}});
+    }];
+
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidMoveNotification
+                                                      object:window
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification*) {
+        NSRect f = [window frame];
+        emit_window_event("move", {{"x", f.origin.x}, {"y", f.origin.y}});
+    }];
+
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidBecomeKeyNotification
+                                                      object:window
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification*) {
+        emit_window_event("focus");
+    }];
+
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidResignKeyNotification
+                                                      object:window
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification*) {
+        emit_window_event("blur");
     }];
 }
 
@@ -81,6 +117,56 @@ void CocoaWindowImpl::set_size(int width, int height) {
 void CocoaWindowImpl::set_fullscreen(bool fullscreen) {
     NSWindow* win = (__bridge NSWindow*)ns_window_;
     [win toggleFullScreen:nil];
+}
+
+void CocoaWindowImpl::minimize() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    [win miniaturize:nil];
+}
+
+void CocoaWindowImpl::maximize() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    [win zoom:nil];
+}
+
+void CocoaWindowImpl::focus() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    [win deminiaturize:nil];
+    [win makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
+void CocoaWindowImpl::center() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    [win center];
+}
+
+bool CocoaWindowImpl::is_maximized() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    return [win isZoomed];
+}
+
+bool CocoaWindowImpl::is_minimized() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    return [win isMiniaturized];
+}
+
+json CocoaWindowImpl::get_position() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    NSRect f = [win frame];
+    return {{"x", f.origin.x}, {"y", f.origin.y}};
+}
+
+json CocoaWindowImpl::get_size() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    NSRect f = [win frame];
+    return {{"width", f.size.width}, {"height", f.size.height}};
+}
+
+void CocoaWindowImpl::start_drag() {
+    NSWindow* win = (__bridge NSWindow*)ns_window_;
+    NSEvent* ev = [NSApp currentEvent];
+    if (ev) [win performWindowDragWithEvent:ev];
 }
 
 bool CocoaWindowImpl::is_closed() const {
