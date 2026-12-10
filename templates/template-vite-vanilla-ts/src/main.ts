@@ -1,4 +1,4 @@
-import { invoke, listen } from '@cppwebrender/api';
+import { invoke, listen } from 'velox-api';
 
 const nameInput = document.getElementById('nameInput') as HTMLInputElement;
 const greetBtn = document.getElementById('greetBtn') as HTMLButtonElement;

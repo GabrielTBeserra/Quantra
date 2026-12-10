@@ -1,15 +1,18 @@
 {
-  "name": "@cppwebrender/cli",
+  "name": "velox-cli",
   "version": "0.1.0",
-  "description": "Command line interface for CppWebRender desktop applications",
+  "description": "Command line interface for Velox desktop applications",
   "bin": {
-    "cppwebrender": "./bin/cppwebrender.js"
+    "velox": "./bin/velox.js",
+    "velox-cli": "./bin/velox.js",
+    "cppwebrender": "./bin/velox.js"
   },
   "main": "src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
+    "velox",
     "cppwebrender",
     "cli",
     "tauri",

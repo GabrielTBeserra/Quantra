@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 
-#include <cppwebrender/webview.hpp>
+#include <velox/webview.hpp>
 #include <windows.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -10,7 +10,7 @@
 #include <functional>
 #include <memory>
 
-namespace cppwebrender {
+namespace velox {
 
 class WebView2Impl : public IWebView, public std::enable_shared_from_this<WebView2Impl> {
 public:
@@ -38,6 +38,6 @@ private:
     std::string pending_url_;
 };
 
-} // namespace cppwebrender
+} // namespace velox
 
 #endif // _WIN32

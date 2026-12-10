@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { invoke, listen } from '@cppwebrender/api';
+import { invoke, listen } from 'velox-api';
 
 export default function App() {
   const [name, setName] = useState('Developer');

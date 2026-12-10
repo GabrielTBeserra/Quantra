@@ -1,0 +1,26 @@
+{
+  "name": "create-velox",
+  "version": "0.1.0",
+  "description": "Scaffold a high-performance Velox desktop application with Vite and modern C++20",
+  "bin": {
+    "create-velox": "./bin/index.js",
+    "create-cppwebrender": "./bin/index.js"
+  },
+  "main": "./bin/index.js",
+  "files": [
+    "bin",
+    "templates"
+  ],
+  "keywords": [
+    "create-velox",
+    "velox",
+    "tauri",
+    "electron",
+    "c++",
+    "cpp20",
+    "vite",
+    "desktop"
+  ],
+  "author": "",
+  "license": "MIT"
+}

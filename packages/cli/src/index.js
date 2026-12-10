@@ -37,16 +37,19 @@ function findCMake() {
 }
 
 function readConfig(cwd) {
-    const configPath = path.join(cwd, 'cppwebrender.config.json');
-    if (fs.existsSync(configPath)) {
+    const veloxPath = path.join(cwd, 'velox.config.json');
+    const legacyPath = path.join(cwd, 'cppwebrender.config.json');
+    const configPath = fs.existsSync(veloxPath) ? veloxPath : (fs.existsSync(legacyPath) ? legacyPath : null);
+
+    if (configPath && fs.existsSync(configPath)) {
         try {
             return JSON.parse(fs.readFileSync(configPath, 'utf8'));
         } catch (e) {
-            console.warn('[CppWebRender] Warning: could not parse cppwebrender.config.json:', e.message);
+            console.warn('[Velox] Warning: could not parse config file:', e.message);
         }
     }
     return {
-        title: 'CppWebRender App',
+        title: 'Velox App',
         width: 1024,
         height: 768,
         devUrl: 'http://localhost:5173',
@@ -295,9 +298,16 @@ async function packageApp(cwd = process.cwd()) {
     }
 
     // Copy config
-    const configPath = path.join(exeDir, 'cppwebrender.config.json');
-    if (fs.existsSync(configPath)) {
-        fs.copyFileSync(configPath, path.join(bundleDir, 'cppwebrender.config.json'));
+    for (const cfg of ['velox.config.json', 'cppwebrender.config.json']) {
+        const p1 = path.join(exeDir, cfg);
+        const p2 = path.join(cwd, cfg);
+        if (fs.existsSync(p1)) {
+            fs.copyFileSync(p1, path.join(bundleDir, cfg));
+            break;
+        } else if (fs.existsSync(p2)) {
+            fs.copyFileSync(p2, path.join(bundleDir, cfg));
+            break;
+        }
     }
 
     // Copy dist folder

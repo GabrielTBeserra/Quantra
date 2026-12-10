@@ -4,11 +4,11 @@ add_executable(hello_world
 
 target_link_libraries(hello_world
     PRIVATE
-        cppwebrender_core
+        velox_core
 )
 
 if(WIN32)
-    cppwebrender_copy_webview2_dll(hello_world)
+    velox_copy_webview2_dll(hello_world)
 endif()
 
 # Copy ui directory next to executable for seamless standalone execution

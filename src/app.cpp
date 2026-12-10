@@ -1,4 +1,4 @@
-#include <cppwebrender/app.hpp>
+#include <velox/app.hpp>
 #include <fstream>
 #include <iostream>
 
@@ -10,7 +10,7 @@
 #include "platform/macos/cocoa_window.h"
 #endif
 
-namespace cppwebrender {
+namespace velox {
 
 App::App() : ipc_(thread_pool_, event_bus_) {}
 
@@ -50,7 +50,9 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
     std::vector<std::string> candidates = {
         config_file,
         "../" + config_file,
-        "../../" + config_file
+        "../../" + config_file,
+        "cppwebrender.config.json",
+        "../cppwebrender.config.json"
     };
 
 #if defined(_WIN32)
@@ -59,6 +61,7 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
         std::filesystem::path dir = std::filesystem::path(exe_path).parent_path();
         candidates.push_back((dir / config_file).string());
         candidates.push_back((dir / ".." / config_file).string());
+        candidates.push_back((dir / "cppwebrender.config.json").string());
     }
 #endif
 
@@ -149,4 +152,4 @@ void App::quit(int exit_code) {
 #endif
 }
 
-} // namespace cppwebrender
+} // namespace velox

@@ -1,7 +1,7 @@
 {
-  "name": "@cppwebrender/api",
+  "name": "velox-api",
   "version": "0.1.0",
-  "description": "Frontend TypeScript/JavaScript SDK for CppWebRender desktop applications",
+  "description": "Frontend TypeScript/JavaScript SDK for Velox desktop applications",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
@@ -19,6 +19,7 @@
     "dist"
   ],
   "keywords": [
+    "velox",
     "cppwebrender",
     "tauri",
     "electron",

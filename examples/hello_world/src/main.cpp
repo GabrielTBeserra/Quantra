@@ -1,14 +1,14 @@
-#include <cppwebrender/app.hpp>
+#include <velox/app.hpp>
 #include <iostream>
 #include <chrono>
 #include <thread>
 #include <filesystem>
 
 int main(int argc, char* argv[]) {
-    cppwebrender::App app;
+    velox::App app;
 
     // 1. Synchronous command
-    app.handle("greet", [](const cppwebrender::json& args) -> cppwebrender::json {
+    app.handle("greet", [](const velox::json& args) -> velox::json {
         std::string name = args.value("name", "World");
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -20,7 +20,7 @@ int main(int argc, char* argv[]) {
     });
 
     // 2. Asynchronous command (runs in worker thread pool)
-    app.handle_async("calculate_fibonacci", [](const cppwebrender::json& args, auto resolve, auto reject) {
+    app.handle_async("calculate_fibonacci", [](const velox::json& args, auto resolve, auto reject) {
         int n = args.value("n", 10);
         if (n < 0 || n > 45) {
             reject("The parameter 'n' must be between 0 and 45.");
@@ -45,7 +45,7 @@ int main(int argc, char* argv[]) {
     });
 
     // 3. Command that triggers an Event from C++ to Frontend
-    app.handle("trigger_notification", [&app](const cppwebrender::json& args) -> cppwebrender::json {
+    app.handle("trigger_notification", [&app](const velox::json& args) -> velox::json {
         std::string note = args.value("message", "Action completed successfully!");
         app.emit("app_event", {
             {"message", note},
@@ -55,8 +55,8 @@ int main(int argc, char* argv[]) {
     });
 
     // Configure window
-    cppwebrender::WindowOptions options;
-    options.title = "CppWebRender Application";
+    velox::WindowOptions options;
+    options.title = "Velox Application";
     options.width = 1000;
     options.height = 700;
 

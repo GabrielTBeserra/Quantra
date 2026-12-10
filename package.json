@@ -1,12 +1,12 @@
 {
-  "name": "cppwebrender-monorepo",
+  "name": "velox-monorepo",
   "private": true,
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run --workspace=@cppwebrender/api build",
-    "create": "node packages/create-cppwebrender/bin/index.js"
+    "build": "npm run --workspace=velox-api build",
+    "create": "node packages/create-velox/bin/index.js"
   },
   "devDependencies": {
     "typescript": "^5.4.5"

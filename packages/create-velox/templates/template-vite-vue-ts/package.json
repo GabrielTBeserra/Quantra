@@ -1,0 +1,23 @@
+{
+  "name": "{{PROJECT_NAME}}",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "velox dev",
+    "build": "velox build",
+    "package": "velox package",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "velox-api": "{{API_DEP}}",
+    "vue": "^3.4.27"
+  },
+  "devDependencies": {
+    "velox-cli": "{{CLI_DEP}}",
+    "@vitejs/plugin-vue": "^5.0.4",
+    "typescript": "^5.4.5",
+    "vite": "^5.2.0",
+    "vue-tsc": "^2.0.19"
+  }
+}

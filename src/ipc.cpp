@@ -1,8 +1,8 @@
-#include <cppwebrender/ipc.hpp>
-#include <cppwebrender/webview.hpp>
+#include <velox/ipc.hpp>
+#include <velox/webview.hpp>
 #include <iostream>
 
-namespace cppwebrender {
+namespace velox {
 
 IPCDispatcher::IPCDispatcher(ThreadPool& thread_pool, EventBus& event_bus)
     : thread_pool_(thread_pool), event_bus_(event_bus) {}
@@ -186,7 +186,7 @@ std::string IPCDispatcher::get_client_script() {
         });
     }
 
-    window.__cppwebrender__ = {
+    window.__velox__ = {
         invoke: function(cmd, payload = {}) {
             return new Promise((resolve, reject) => {
                 const callbackId = _nextId++;
@@ -222,10 +222,13 @@ std::string IPCDispatcher::get_client_script() {
         _onNativeMessage: _handleMessage
     };
 
+    window.__cppwebrender__ = window.__velox__;
+
     // Global event dispatching ready signal
-    window.dispatchEvent(new CustomEvent('cppwebrender:ready', { detail: window.__cppwebrender__ }));
+    window.dispatchEvent(new CustomEvent('velox:ready', { detail: window.__velox__ }));
+    window.dispatchEvent(new CustomEvent('cppwebrender:ready', { detail: window.__velox__ }));
 })();
 )JS";
 }
 
-} // namespace cppwebrender
+} // namespace velox

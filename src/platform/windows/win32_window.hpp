@@ -2,13 +2,13 @@
 
 #ifdef _WIN32
 
-#include <cppwebrender/window.hpp>
+#include <velox/window.hpp>
 #include "webview2_impl.hpp"
 #include <windows.h>
 #include <string>
 #include <memory>
 
-namespace cppwebrender {
+namespace velox {
 
 class Win32Window : public IWindow, public std::enable_shared_from_this<Win32Window> {
 public:
@@ -40,6 +40,6 @@ private:
     DWORD saved_style_ = 0;
 };
 
-} // namespace cppwebrender
+} // namespace velox
 
 #endif // _WIN32

@@ -3,7 +3,12 @@ build/
 bin/
 obj/
 dist/
+out/
 *.dir/
+
+# VitePress cache and output
+.vitepress/dist/
+.vitepress/cache/
 
 # Node & dependencies
 node_modules/

@@ -6,7 +6,7 @@
 
 using namespace Microsoft::WRL;
 
-namespace cppwebrender {
+namespace velox {
 
 static std::wstring to_wide(const std::string& str) {
     if (str.empty()) return L"";
@@ -227,6 +227,6 @@ void WebView2Impl::resize(int width, int height) {
     }
 }
 
-} // namespace cppwebrender
+} // namespace velox
 
 #endif // _WIN32

@@ -75,14 +75,16 @@ elseif(UNIX)
 endif()
 
 # Core static library
-add_library(cppwebrender_core STATIC
+add_library(velox_core STATIC
     src/app.cpp
     src/ipc.cpp
     src/thread_pool.cpp
     ${PLATFORM_SOURCES}
 )
 
-target_include_directories(cppwebrender_core
+add_library(cppwebrender_core ALIAS velox_core)
+
+target_include_directories(velox_core
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
@@ -91,11 +93,11 @@ target_include_directories(cppwebrender_core
 )
 
 if(UNIX AND NOT APPLE)
-    target_include_directories(cppwebrender_core PRIVATE ${GTK3_INCLUDE_DIRS} ${WEBKIT_INCLUDE_DIRS})
-    target_compile_options(cppwebrender_core PRIVATE ${GTK3_CFLAGS_OTHER} ${WEBKIT_CFLAGS_OTHER})
+    target_include_directories(velox_core PRIVATE ${GTK3_INCLUDE_DIRS} ${WEBKIT_INCLUDE_DIRS})
+    target_compile_options(velox_core PRIVATE ${GTK3_CFLAGS_OTHER} ${WEBKIT_CFLAGS_OTHER})
 endif()
 
-target_link_libraries(cppwebrender_core
+target_link_libraries(velox_core
     PUBLIC
         nlohmann_json::nlohmann_json
     PRIVATE
@@ -104,7 +106,7 @@ target_link_libraries(cppwebrender_core
 
 # On Windows, copy WebView2Loader.dll to target directories if building executables
 if(WIN32)
-    function(cppwebrender_copy_webview2_dll TARGET_NAME)
+    function(velox_copy_webview2_dll TARGET_NAME)
         get_property(wv2_dll GLOBAL PROPERTY CPPWEBRENDER_WEBVIEW2_DLL)
         if(NOT wv2_dll AND TARGET Microsoft::WebView2)
             get_target_property(wv2_dll Microsoft::WebView2 WEBVIEW2_DLL)
@@ -115,6 +117,10 @@ if(WIN32)
                 "$<TARGET_FILE_DIR:${TARGET_NAME}>"
             COMMENT "Copying WebView2Loader.dll to output directory for ${TARGET_NAME}"
         )
+    endfunction()
+
+    function(cppwebrender_copy_webview2_dll TARGET_NAME)
+        velox_copy_webview2_dll(${TARGET_NAME})
     endfunction()
 endif()
 

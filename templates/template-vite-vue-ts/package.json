@@ -4,17 +4,17 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "cppwebrender dev",
-    "build": "cppwebrender build",
-    "package": "cppwebrender package",
+    "dev": "velox dev",
+    "build": "velox build",
+    "package": "velox package",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@cppwebrender/api": "{{API_DEP}}",
+    "velox-api": "{{API_DEP}}",
     "vue": "^3.4.27"
   },
   "devDependencies": {
-    "@cppwebrender/cli": "{{CLI_DEP}}",
+    "velox-cli": "{{CLI_DEP}}",
     "@vitejs/plugin-vue": "^5.0.4",
     "typescript": "^5.4.5",
     "vite": "^5.2.0",

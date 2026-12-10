@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
-import { invoke, listen } from '@cppwebrender/api';
+import { invoke, listen } from 'velox-api';
 
 const name = ref('Developer');
 const greetResult = ref('Awaiting command invocation...');

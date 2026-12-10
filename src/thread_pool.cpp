@@ -1,6 +1,6 @@
-#include <cppwebrender/thread_pool.hpp>
+#include <velox/thread_pool.hpp>
 
-namespace cppwebrender {
+namespace velox {
 
 ThreadPool::ThreadPool(size_t threads) {
     for (size_t i = 0; i < threads; ++i) {
@@ -37,4 +37,4 @@ ThreadPool::~ThreadPool() {
     }
 }
 
-} // namespace cppwebrender
+} // namespace velox

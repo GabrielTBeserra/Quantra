@@ -3,9 +3,9 @@
 #include "win32_window.hpp"
 #include <iostream>
 
-namespace cppwebrender {
+namespace velox {
 
-static const wchar_t* WINDOW_CLASS_NAME = L"CppWebRenderWindowClass";
+static const wchar_t* WINDOW_CLASS_NAME = L"VeloxWindowClass";
 static bool g_class_registered = false;
 
 static std::wstring to_wide_str(const std::string& str) {
@@ -202,6 +202,6 @@ std::shared_ptr<IWebView> Win32Window::get_webview() {
     return webview_;
 }
 
-} // namespace cppwebrender
+} // namespace velox
 
 #endif // _WIN32

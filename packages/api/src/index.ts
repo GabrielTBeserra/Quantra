@@ -1,27 +1,30 @@
 export type UnlistenFn = () => void;
 
-export interface CppWebRenderBridge {
+export interface VeloxBridge {
     invoke<T = any>(cmd: string, payload?: any): Promise<T>;
     emit(event: string, payload?: any): void;
     listen<T = any>(event: string, callback: (payload: T) => void): UnlistenFn;
 }
 
+export type CppWebRenderBridge = VeloxBridge;
+
 declare global {
     interface Window {
-        __cppwebrender__?: CppWebRenderBridge;
+        __velox__?: VeloxBridge;
+        __cppwebrender__?: VeloxBridge;
     }
 }
 
-function getBridge(): Promise<CppWebRenderBridge> {
-    if (typeof window !== 'undefined' && window.__cppwebrender__) {
-        return Promise.resolve(window.__cppwebrender__);
+function getBridge(): Promise<VeloxBridge> {
+    if (typeof window !== 'undefined' && (window.__velox__ || window.__cppwebrender__)) {
+        return Promise.resolve(window.__velox__ || window.__cppwebrender__!);
     }
 
     return new Promise((resolve) => {
         if (typeof window === 'undefined') {
             resolve({
                 invoke: async () => {
-                    throw new Error('[CppWebRender] Not running in browser window environment');
+                    throw new Error('[Velox] Not running in browser window environment');
                 },
                 emit: () => {},
                 listen: () => () => {},
@@ -30,18 +33,21 @@ function getBridge(): Promise<CppWebRenderBridge> {
         }
 
         const onReady = (e: any) => {
+            window.removeEventListener('velox:ready', onReady);
             window.removeEventListener('cppwebrender:ready', onReady);
-            resolve(e.detail || window.__cppwebrender__!);
+            resolve(e.detail || window.__velox__ || window.__cppwebrender__!);
         };
 
+        window.addEventListener('velox:ready', onReady);
         window.addEventListener('cppwebrender:ready', onReady);
 
-        // Polling fallback in case event fired before script attached
+        // Polling fallback in case event fired before listener attached
         const interval = setInterval(() => {
-            if (window.__cppwebrender__) {
+            if (window.__velox__ || window.__cppwebrender__) {
                 clearInterval(interval);
+                window.removeEventListener('velox:ready', onReady);
                 window.removeEventListener('cppwebrender:ready', onReady);
-                resolve(window.__cppwebrender__);
+                resolve(window.__velox__ || window.__cppwebrender__!);
             }
         }, 30);
     });
