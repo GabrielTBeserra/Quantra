@@ -120,9 +120,11 @@ my-app/
 ├── quantra.config.json       # Window title, size, dev server URL, etc.
 ├── package.json            # dev / build / package scripts
 ├── src/                    # Frontend (Vite + React / Vue / Vanilla TS)
-└── src-cpp/                # Native C++20 backend
+└── src-cpp/                # Native C++20 backend — fully self-contained
     ├── CMakeLists.txt
-    └── main.cpp            # IPC command handlers
+    ├── main.cpp              # Your IPC command handlers
+    └── quantra/              # Vendored Quantra framework (headers + sources)
+                              # — no git clone or network fetch needed to build
 ```
 
 ---

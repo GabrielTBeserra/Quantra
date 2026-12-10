@@ -42,6 +42,8 @@ cd my-app
 npm install
 ```
 
+> **Fully self-contained**: the generated project carries the entire Quantra C++ framework vendored inside `src-cpp/quantra/`. There is no git clone, no `FetchContent`, and no extra setup step — `npm install` is all it takes.
+
 ---
 
 ## 3. Run in Development Mode with Hot Reload
