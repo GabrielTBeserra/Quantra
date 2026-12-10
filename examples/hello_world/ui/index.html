@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CppWebRender Demo</title>
+    <title>CppWebRender Application</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,48 +13,48 @@
                 <span class="badge">C++20</span>
                 <h1>CppWebRender</h1>
             </div>
-            <p class="subtitle">Framework desktop leve estilo Tauri com backend nativo em C++</p>
+            <p class="subtitle">Lightweight desktop application framework with native C++ backend</p>
         </header>
 
         <main class="grid">
             <!-- Card 1: Greet IPC -->
             <section class="card">
-                <h2>1. Chamada Síncrona (RPC)</h2>
-                <p>Envia dados do JavaScript para o C++ e recebe a resposta imediata.</p>
+                <h2>Synchronous Command (RPC)</h2>
+                <p>Send JSON arguments from JavaScript to C++ and receive an immediate response.</p>
                 <div class="input-row">
-                    <input type="text" id="nameInput" placeholder="Digite seu nome..." value="Gabriel">
-                    <button id="greetBtn" class="btn primary">Saudar C++</button>
+                    <input type="text" id="nameInput" placeholder="Enter name..." value="Developer">
+                    <button id="greetBtn" class="btn primary">Invoke C++</button>
                 </div>
-                <div id="greetResult" class="result-box">Aguardando chamada...</div>
+                <div id="greetResult" class="result-box">Awaiting command invocation...</div>
             </section>
 
             <!-- Card 2: Fibonacci Async (Worker Thread) -->
             <section class="card">
-                <h2>2. Tarefa Assíncrona (Thread Pool)</h2>
-                <p>Executa cálculo pesado em worker thread sem travar a interface.</p>
+                <h2>Asynchronous Task (Thread Pool)</h2>
+                <p>Executes computational workloads in a background worker thread without blocking the UI.</p>
                 <div class="input-row">
-                    <label for="fibInput">Fibonacci de (N):</label>
+                    <label for="fibInput">Fibonacci (N):</label>
                     <input type="number" id="fibInput" value="35" min="1" max="45">
-                    <button id="fibBtn" class="btn secondary">Calcular</button>
+                    <button id="fibBtn" class="btn secondary">Calculate</button>
                 </div>
-                <div id="fibResult" class="result-box">Resultado aparecerá aqui...</div>
+                <div id="fibResult" class="result-box">Computation result will appear here...</div>
             </section>
 
             <!-- Card 3: Events (EventBus) -->
             <section class="card">
-                <h2>3. Barramento de Eventos (EventBus)</h2>
-                <p>O C++ emite eventos assíncronos escutados pelo <code>listen()</code> do frontend.</p>
+                <h2>Event Bus (Bidirectional)</h2>
+                <p>Native C++ emits asynchronous events observed by the frontend via <code>listen()</code>.</p>
                 <div class="input-row">
-                    <input type="text" id="eventMsgInput" placeholder="Mensagem do evento..." value="Olá do Frontend!">
-                    <button id="eventBtn" class="btn accent">Disparar Evento</button>
+                    <input type="text" id="eventMsgInput" placeholder="Notification message..." value="Hello from Frontend">
+                    <button id="eventBtn" class="btn accent">Trigger Event</button>
                 </div>
-                <div id="eventLog" class="log-box">Nenhum evento recebido ainda.</div>
+                <div id="eventLog" class="log-box">No events received yet.</div>
             </section>
         </main>
 
         <footer class="footer">
-            <span>Motor: System WebView2 (Chromium)</span>
-            <span>Consumo de RAM: ~35 MB</span>
+            <span>Engine: System WebView2 (Chromium)</span>
+            <span>Memory Working Set: ~25 MB</span>
         </footer>
     </div>
 

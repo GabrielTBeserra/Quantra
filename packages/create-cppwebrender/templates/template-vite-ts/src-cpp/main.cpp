@@ -9,12 +9,12 @@ int main(int argc, char* argv[]) {
 
     // 1. Synchronous command
     app.handle("greet", [](const cppwebrender::json& args) -> cppwebrender::json {
-        std::string name = args.value("name", "Desenvolvedor");
+        std::string name = args.value("name", "Developer");
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
 
         return {
-            {"greeting", "Olá " + name + "! Respondendo direto do C++20 nativo."},
+            {"greeting", "Hello " + name + "! Greetings from native C++20."},
             {"timestamp", now}
         };
     });
@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
     app.handle_async("compute_primes", [](const cppwebrender::json& args, auto resolve, auto reject) {
         int limit = args.value("limit", 50000);
         if (limit < 2 || limit > 5000000) {
-            reject("Limite deve estar entre 2 e 5.000.000");
+            reject("Limit must be between 2 and 5,000,000");
             return;
         }
 
@@ -57,7 +57,7 @@ int main(int argc, char* argv[]) {
 
     // 3. Event broadcaster
     app.handle("broadcast_event", [&app](const cppwebrender::json& args) -> cppwebrender::json {
-        std::string msg = args.value("message", "Notificação de sistema");
+        std::string msg = args.value("message", "System notification");
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
 
@@ -82,6 +82,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    std::cout << "[CppWebRender] Aplicação iniciada.\n";
+    std::cout << "[CppWebRender] Application running.\n";
     return app.run();
 }

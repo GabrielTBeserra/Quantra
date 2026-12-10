@@ -14,31 +14,31 @@ const eventOutput = document.getElementById('eventOutput') as HTMLDivElement;
 
 // 1. Synchronous greet call
 greetBtn?.addEventListener('click', async () => {
-  const name = nameInput.value || 'Gabriel';
-  greetOutput.textContent = 'Enviando comando para o C++...';
+  const name = nameInput.value || 'Developer';
+  greetOutput.textContent = 'Invoking C++ command...';
   const t0 = performance.now();
 
   try {
     const res = await invoke<{ greeting: string; timestamp: number }>('greet', { name });
     const lat = (performance.now() - t0).toFixed(2);
-    greetOutput.textContent = `${res.greeting} (Latência IPC: ${lat}ms)`;
+    greetOutput.textContent = `${res.greeting} (IPC latency: ${lat}ms)`;
   } catch (err: any) {
-    greetOutput.textContent = `Erro do C++: ${err.message}`;
+    greetOutput.textContent = `C++ Error: ${err.message}`;
   }
 });
 
 // 2. Heavy async task in C++ worker thread
 primesBtn?.addEventListener('click', async () => {
   const limit = parseInt(primesInput.value, 10) || 50000;
-  primesOutput.textContent = `Calculando números primos até ${limit} em worker thread C++...`;
+  primesOutput.textContent = `Computing prime numbers up to ${limit} in C++ background worker thread...`;
   const t0 = performance.now();
 
   try {
     const res = await invoke<{ limit: number; count: number; maxPrime: number }>('compute_primes', { limit });
     const elapsed = (performance.now() - t0).toFixed(2);
-    primesOutput.textContent = `Encontrados ${res.count} primos até ${res.limit}. Maior primo: ${res.maxPrime} (Tempo total: ${elapsed}ms)`;
+    primesOutput.textContent = `Found ${res.count} primes up to ${res.limit}. Highest prime: ${res.maxPrime} (Elapsed: ${elapsed}ms)`;
   } catch (err: any) {
-    primesOutput.textContent = `Erro do C++: ${err.message}`;
+    primesOutput.textContent = `C++ Error: ${err.message}`;
   }
 });
 
@@ -52,10 +52,10 @@ listen<{ message: string; timestamp: number }>('system_event', (payload) => {
 
 // Trigger notification event via C++
 eventBtn?.addEventListener('click', async () => {
-  const message = eventInput.value || 'Notificação disparada!';
+  const message = eventInput.value || 'Triggered notification';
   try {
     await invoke('broadcast_event', { message });
   } catch (err: any) {
-    eventOutput.textContent = `Erro ao emitir: ${err.message}`;
+    eventOutput.textContent = `Error broadcasting: ${err.message}`;
   }
 });

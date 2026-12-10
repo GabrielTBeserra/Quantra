@@ -248,13 +248,86 @@ async function build(cwd = process.cwd()) {
         fs.copyFileSync(configFile, path.join(exeDir, 'cppwebrender.config.json'));
     }
 
-    console.log('\x1b[32m%s\x1b[0m', '🎉 Build concluído com sucesso!');
-    console.log(`📦 Executável final: ${exe}`);
+    console.log('\x1b[32m%s\x1b[0m', 'Build completed successfully!');
+    console.log(`Executable: ${exe}`);
+    return { exe, exeDir, config };
+}
+
+async function packageApp(cwd = process.cwd()) {
+    const { exe, exeDir, config } = await build(cwd);
+
+    console.log('\x1b[36m%s\x1b[0m', '\nPackaging application for distribution (Electron Forge style)...');
+
+    let version = '0.1.0';
+    const pkgPath = path.join(cwd, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+        try {
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            if (pkg.version) version = pkg.version;
+        } catch (_) {}
+    }
+
+    const appName = config.name || path.basename(cwd);
+    const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
+    const arch = process.arch;
+
+    const outBase = path.join(cwd, 'out');
+    const bundleDirName = `${appName}-${platform}-${arch}`;
+    const bundleDir = path.join(outBase, bundleDirName);
+    const zipName = `${appName}-v${version}-${platform}-${arch}.zip`;
+    const zipPath = path.join(outBase, zipName);
+
+    if (fs.existsSync(bundleDir)) {
+        fs.rmSync(bundleDir, { recursive: true, force: true });
+    }
+    fs.mkdirSync(bundleDir, { recursive: true });
+
+    // Copy executable
+    const exeName = path.basename(exe);
+    fs.copyFileSync(exe, path.join(bundleDir, exeName));
+
+    // Copy dependencies (e.g. WebView2Loader.dll on Windows)
+    if (process.platform === 'win32') {
+        const wv2Dll = path.join(exeDir, 'WebView2Loader.dll');
+        if (fs.existsSync(wv2Dll)) {
+            fs.copyFileSync(wv2Dll, path.join(bundleDir, 'WebView2Loader.dll'));
+        }
+    }
+
+    // Copy config
+    const configPath = path.join(exeDir, 'cppwebrender.config.json');
+    if (fs.existsSync(configPath)) {
+        fs.copyFileSync(configPath, path.join(bundleDir, 'cppwebrender.config.json'));
+    }
+
+    // Copy dist folder
+    const distTarget = path.join(bundleDir, 'dist');
+    const distSrc = path.join(cwd, config.distPath || 'dist');
+    if (fs.existsSync(distSrc)) {
+        fs.cpSync(distSrc, distTarget, { recursive: true });
+    }
+
+    console.log(`Creating distributable archive: ${zipName}...`);
+
+    if (process.platform === 'win32') {
+        execSync(`powershell -NoProfile -Command "Compress-Archive -Path '${bundleDir}/*' -DestinationPath '${zipPath}' -Force"`);
+    } else {
+        execSync(`tar -czf "${zipPath.replace(/\.zip$/, '.tar.gz')}" -C "${bundleDir}" .`);
+    }
+
+    const stat = fs.existsSync(zipPath) ? fs.statSync(zipPath) : (fs.existsSync(zipPath.replace(/\.zip$/, '.tar.gz')) ? fs.statSync(zipPath.replace(/\.zip$/, '.tar.gz')) : null);
+    const sizeMb = stat ? (stat.size / (1024 * 1024)).toFixed(2) : 'N/A';
+
+    console.log('\x1b[32m%s\x1b[0m', '\nPackaging complete!');
+    console.log(`Directory: \x1b[33m${bundleDir}\x1b[0m`);
+    console.log(`Artifact:  \x1b[32m${fs.existsSync(zipPath) ? zipPath : zipPath.replace(/\.zip$/, '.tar.gz')}\x1b[0m (${sizeMb} MB)`);
+    console.log('Ready for GitHub Releases or distribution upload.\n');
 }
 
 module.exports = {
     findCMake,
     readConfig,
     dev,
-    build
+    build,
+    packageApp
 };

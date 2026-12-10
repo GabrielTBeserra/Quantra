@@ -1,71 +1,68 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CppWebRender + Vite</title>
+    <title>CppWebRender Application</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div id="app">
       <header class="hero">
         <div class="badges">
-          <span class="badge cpp">C++20 Native</span>
+          <span class="badge cpp">C++20</span>
           <span class="badge vite">Vite HMR</span>
-          <span class="badge tauri">Tauri Architecture</span>
+          <span class="badge tauri">System WebView</span>
         </div>
         <h1>CppWebRender</h1>
-        <p class="tagline">Backend C++20 de alta performance com Frontend Vite e Hot Module Replacement</p>
+        <p class="tagline">High-performance native C++20 backend with modern Vite frontend</p>
       </header>
 
       <section class="grid">
-        <!-- Test 1: Sincrono -->
+        <!-- Test 1: Synchronous -->
         <div class="card">
           <div class="card-header">
-            <span class="icon">⚡</span>
-            <h3>Comando Síncrono (invoke)</h3>
+            <h3>Synchronous Command (invoke)</h3>
           </div>
-          <p>Envia payload JSON para o C++ e recebe a resposta imediata.</p>
+          <p>Send JSON payload to native C++ and receive an immediate response.</p>
           <div class="input-group">
-            <input type="text" id="nameInput" placeholder="Seu nome..." value="Gabriel" />
-            <button id="greetBtn" class="btn btn-primary">Chamar C++</button>
+            <input type="text" id="nameInput" placeholder="Enter name..." value="Developer" />
+            <button id="greetBtn" class="btn btn-primary">Invoke C++</button>
           </div>
-          <div id="greetOutput" class="output">Aguardando chamada...</div>
+          <div id="greetOutput" class="output">Awaiting command invocation...</div>
         </div>
 
-        <!-- Test 2: Assincrono em Worker Thread -->
+        <!-- Test 2: Asynchronous in Worker Thread -->
         <div class="card">
           <div class="card-header">
-            <span class="icon">⚙️</span>
-            <h3>Worker Thread Assíncrono</h3>
+            <h3>Asynchronous Worker Thread</h3>
           </div>
-          <p>O C++ executa a tarefa pesada em thread pool sem travar a renderização do Vite.</p>
+          <p>C++ executes background workloads in a thread pool without freezing the UI.</p>
           <div class="input-group">
             <input type="number" id="primesInput" min="1000" max="1000000" value="50000" step="10000" />
-            <button id="primesBtn" class="btn btn-secondary">Calcular Primos</button>
+            <button id="primesBtn" class="btn btn-secondary">Compute Primes</button>
           </div>
-          <div id="primesOutput" class="output">Resultado aparecerá aqui...</div>
+          <div id="primesOutput" class="output">Computation result will appear here...</div>
         </div>
 
-        <!-- Test 3: Eventos Bidirecionais -->
+        <!-- Test 3: Bidirectional Events -->
         <div class="card">
           <div class="card-header">
-            <span class="icon">📡</span>
-            <h3>Eventos Bidirecionais</h3>
+            <h3>Bidirectional Event Bus</h3>
           </div>
-          <p>O C++ dispara eventos globais que o frontend escuta com <code>listen()</code>.</p>
+          <p>C++ emits global events observed by the frontend via <code>listen()</code>.</p>
           <div class="input-group">
-            <input type="text" id="eventInput" placeholder="Mensagem do evento..." value="Ping do Vite!" />
-            <button id="eventBtn" class="btn btn-accent">Emitir via C++</button>
+            <input type="text" id="eventInput" placeholder="Event message..." value="Hello from Vite" />
+            <button id="eventBtn" class="btn btn-accent">Emit Event</button>
           </div>
-          <div id="eventOutput" class="output log">Aguardando evento...</div>
+          <div id="eventOutput" class="output log">Awaiting event...</div>
         </div>
       </section>
 
       <footer class="system-status">
         <div class="status-indicator">
           <span class="dot"></span>
-          <span>Conectado à Engine C++20 via IPC</span>
+          <span>Connected to C++20 Engine via IPC</span>
         </div>
         <div class="tech-stack">
           <span>WebView2</span> • <span>Vite 5</span> • <span>TypeScript</span>

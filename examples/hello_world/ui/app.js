@@ -19,19 +19,19 @@ document.addEventListener('DOMContentLoaded', () => {
     greetBtn.addEventListener('click', async () => {
         const backend = getBackend();
         if (!backend) {
-            greetResult.textContent = 'Erro: Bridge C++ não encontrada!';
+            greetResult.textContent = 'Error: C++ bridge not available!';
             return;
         }
 
         try {
-            const name = nameInput.value || 'Mundo';
-            greetResult.textContent = 'Chamando C++...';
+            const name = nameInput.value || 'World';
+            greetResult.textContent = 'Invoking native C++...';
             const start = performance.now();
             const res = await backend.invoke('greet', { name });
             const duration = (performance.now() - start).toFixed(2);
-            greetResult.textContent = `${res.greeting} (Latência IPC: ${duration}ms)`;
+            greetResult.textContent = `${res.greeting} (IPC roundtrip: ${duration}ms)`;
         } catch (err) {
-            greetResult.textContent = `Erro: ${err.message}`;
+            greetResult.textContent = `Error: ${err.message}`;
         }
     });
 
@@ -42,13 +42,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const n = parseInt(fibInput.value, 10);
-            fibResult.textContent = `Calculando Fib(${n}) em worker thread C++...`;
+            fibResult.textContent = `Computing Fib(${n}) in C++ background worker thread...`;
             const start = performance.now();
             const res = await backend.invoke('calculate_fibonacci', { n });
             const duration = (performance.now() - start).toFixed(2);
-            fibResult.textContent = `Fib(${res.n}) = ${res.result} (Tempo total: ${duration}ms)`;
+            fibResult.textContent = `Fib(${res.n}) = ${res.result} (Total elapsed: ${duration}ms)`;
         } catch (err) {
-            fibResult.textContent = `Erro: ${err.message}`;
+            fibResult.textContent = `Error: ${err.message}`;
         }
     });
 
@@ -72,11 +72,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const backend = getBackend();
         if (!backend) return;
 
-        const message = eventMsgInput.value || 'Teste';
+        const message = eventMsgInput.value || 'Hello';
         try {
             await backend.invoke('trigger_notification', { message });
         } catch (err) {
-            eventLog.textContent = `Erro ao disparar: ${err.message}`;
+            eventLog.textContent = `Error triggering event: ${err.message}`;
         }
     });
 });

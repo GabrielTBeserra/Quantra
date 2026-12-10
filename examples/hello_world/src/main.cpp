@@ -9,12 +9,12 @@ int main(int argc, char* argv[]) {
 
     // 1. Synchronous command
     app.handle("greet", [](const cppwebrender::json& args) -> cppwebrender::json {
-        std::string name = args.value("name", "Mundo");
+        std::string name = args.value("name", "World");
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
 
         return {
-            {"greeting", "Olá " + name + "! Saudações do C++20 nativo."},
+            {"greeting", "Hello " + name + "! Greetings from native C++20."},
             {"timestamp", now}
         };
     });
@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
     app.handle_async("calculate_fibonacci", [](const cppwebrender::json& args, auto resolve, auto reject) {
         int n = args.value("n", 10);
         if (n < 0 || n > 45) {
-            reject("O parâmetro 'n' deve estar entre 0 e 45.");
+            reject("The parameter 'n' must be between 0 and 45.");
             return;
         }
 
@@ -46,7 +46,7 @@ int main(int argc, char* argv[]) {
 
     // 3. Command that triggers an Event from C++ to Frontend
     app.handle("trigger_notification", [&app](const cppwebrender::json& args) -> cppwebrender::json {
-        std::string note = args.value("message", "Ação concluída com sucesso!");
+        std::string note = args.value("message", "Action completed successfully!");
         app.emit("app_event", {
             {"message", note},
             {"source", "C++ EventBus"}
@@ -56,7 +56,7 @@ int main(int argc, char* argv[]) {
 
     // Configure window
     cppwebrender::WindowOptions options;
-    options.title = "CppWebRender - Demonstração Desktop";
+    options.title = "CppWebRender Application";
     options.width = 1000;
     options.height = 700;
 
@@ -81,6 +81,6 @@ int main(int argc, char* argv[]) {
 
     auto window = app.create_window(options);
 
-    std::cout << "[CppWebRender] Janela iniciada. Feche a janela para finalizar.\n";
+    std::cout << "[CppWebRender] Window started. Close window to exit.\n";
     return app.run();
 }

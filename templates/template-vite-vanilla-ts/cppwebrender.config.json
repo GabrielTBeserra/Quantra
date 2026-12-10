@@ -1,0 +1,14 @@
+{
+  "name": "{{PROJECT_NAME}}",
+  "title": "{{PROJECT_NAME}} Desktop App",
+  "width": 1024,
+  "height": 720,
+  "minWidth": 400,
+  "minHeight": 300,
+  "resizable": true,
+  "frameless": false,
+  "devTools": true,
+  "devUrl": "http://localhost:5173",
+  "distPath": "dist",
+  "customSchemeHost": "app.localhost"
+}
