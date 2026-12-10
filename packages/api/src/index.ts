@@ -220,6 +220,23 @@ export const fs = {
     tempdir: (prefix = 'quantra') => invoke<{ path: string }>('quantra:fs_tempdir', { prefix }).then(r => r.path),
     exists: (path: string) => invoke<{ exists: boolean }>('quantra:fs_exists', { path }).then(r => r.exists),
     stat: (path: string) => invoke<{ isDir: boolean; size: number }>('quantra:fs_stat', { path }),
+    /**
+     * Watch a directory tree — resolves to {watchId}; changes arrive as
+     * `fs:watch` events ({path, changes:[{file,action}]}). Stop with fs.unwatch().
+     */
+    watch: (path: string) =>
+        invoke<{ watchId: number; path: string }>('quantra:fs_watch', { path }),
+    unwatch: (watchId: number) => invoke('quantra:fs_unwatch', { watchId }),
+};
+
+// ---------------- global shortcuts ----------------
+
+export const shortcuts = {
+    /** Register a system-wide hotkey ("Ctrl+Shift+K"). Fires `window:shortcut`
+     *  events with {id} even when the app is unfocused (Windows). */
+    register: (accelerator: string, id?: string) =>
+        invoke<{ id: string }>('quantra:shortcut_register', { accelerator, ...(id ? { id } : {}) }).then(r => r.id),
+    unregister: (id: string) => invoke('quantra:shortcut_unregister', { id }),
 };
 
 // ---------------- tray / notifications ----------------

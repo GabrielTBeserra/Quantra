@@ -585,6 +585,69 @@ void http_request(const json& args,
     resolve(result);
 }
 
+// ---------- fs_watch (ReadDirectoryChangesW, polling stop flag) ----------
+
+json fs_watch(const std::string& path,
+              std::function<void(const json&)> cb,
+              std::shared_ptr<std::atomic<bool>> stop) {
+    HANDLE dir = CreateFileW(to_wide(path).c_str(), FILE_LIST_DIRECTORY,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING,
+                             FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
+    if (dir == INVALID_HANDLE_VALUE) {
+        return {{"error", "OPEN_FAILED"}, {"path", path}};
+    }
+    HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!ev) { CloseHandle(dir); return {{"error", "EVENT_FAILED"}}; }
+
+    std::vector<char> buf(64 * 1024);
+    OVERLAPPED ov{};
+    ov.hEvent = ev;
+
+    while (stop && !stop->load()) {
+        DWORD bytes = 0;
+        ResetEvent(ev);
+        if (!ReadDirectoryChangesW(dir, buf.data(), static_cast<DWORD>(buf.size()), TRUE,
+                                   FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+                                   FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
+                                   &bytes, &ov, nullptr)) {
+            CloseHandle(ev); CloseHandle(dir);
+            return {{"error", "WATCH_FAILED"}, {"path", path}};
+        }
+        // Poll so the stop flag is observed without extra cancellation plumbing.
+        if (WaitForSingleObject(ev, 500) == WAIT_TIMEOUT) {
+            CancelIoEx(dir, &ov);
+            WaitForSingleObject(ev, INFINITE);
+            continue;
+        }
+        DWORD got = 0;
+        if (!GetOverlappedResult(dir, &ov, &got, FALSE)) {
+            if (GetLastError() == ERROR_OPERATION_ABORTED) continue;
+            break;
+        }
+        json changes = json::array();
+        char* p = buf.data();
+        for (;;) {
+            auto* info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(p);
+            std::wstring wname(info->FileName, info->FileNameLength / sizeof(wchar_t));
+            const char* action = "modified";
+            switch (info->Action) {
+                case FILE_ACTION_ADDED: action = "added"; break;
+                case FILE_ACTION_REMOVED: action = "removed"; break;
+                case FILE_ACTION_RENAMED_OLD_NAME: action = "renamed_from"; break;
+                case FILE_ACTION_RENAMED_NEW_NAME: action = "renamed_to"; break;
+            }
+            changes.push_back({{"file", to_utf8(wname)}, {"action", action}});
+            if (!info->NextEntryOffset) break;
+            p += info->NextEntryOffset;
+        }
+        if (cb) cb({{"path", path}, {"changes", changes}});
+    }
+    CloseHandle(ev);
+    CloseHandle(dir);
+    return {{"stopped", true}, {"path", path}};
+}
+
 } // namespace quantra::platform
 
 #endif // _WIN32

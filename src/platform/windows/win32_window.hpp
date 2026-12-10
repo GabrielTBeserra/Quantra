@@ -66,6 +66,8 @@ public:
     void set_tray_menu(const json& items) override;
     void set_menu(const json& menu) override;
     void set_menu_event_callback(std::function<void(const std::string&)> cb) override;
+    bool register_shortcut(const std::string& id, const std::string& accelerator) override;
+    void unregister_shortcut(const std::string& id) override;
 
     HWND get_hwnd() const { return hwnd_; }
 
@@ -100,6 +102,9 @@ private:
     HACCEL accel_table_ = nullptr;
     std::vector<ACCEL> accels_;
     HICON app_icon_ = nullptr;
+    std::unordered_map<std::string, int> hotkeys_;      // string id -> RegisterHotKey id
+    std::unordered_map<int, std::string> hotkey_names_; // reverse lookup for WM_HOTKEY
+    int next_hotkey_id_ = 1;
 };
 
 } // namespace quantra

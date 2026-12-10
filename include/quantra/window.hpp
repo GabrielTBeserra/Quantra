@@ -44,6 +44,11 @@ public:
     // menu commands. msg is a platform-native message (MSG* on Windows).
     virtual bool translate_accelerator(void* /*msg*/) { return false; }
 
+    // System-wide hotkeys (Windows: RegisterHotKey). Fires the "shortcut"
+    // window event with {id} even when the app is unfocused.
+    virtual bool register_shortcut(const std::string& /*id*/, const std::string& /*accelerator*/) { return false; }
+    virtual void unregister_shortcut(const std::string& /*id*/) {}
+
     // Called once when the native window is destroyed.
     virtual void set_on_closed(std::function<void()> /*callback*/) {}
 
