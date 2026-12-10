@@ -42,6 +42,8 @@ my-app/
 ├── vite.config.ts            # Vite config (build/ ignored by watcher)
 ├── src/                      # Frontend (Vite + your framework)
 ├── src-cpp/                  # C++20 backend (CMakeLists.txt + main.cpp)
+│   └── quantra/              # Vendored Quantra framework — 100% standalone,
+│                             # builds offline, no git clone or extra setup
 └── .github/workflows/        # Pre-configured release CI
 ```
 
