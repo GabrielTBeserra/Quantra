@@ -34,6 +34,14 @@ CocoaWindowImpl::CocoaWindowImpl(const WindowOptions& options, const std::string
 
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification
+                                                      object:window
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification*) {
+        is_closed_ = true;
+        [NSApp terminate:nil];
+    }];
 }
 
 CocoaWindowImpl::~CocoaWindowImpl() {

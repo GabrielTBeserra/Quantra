@@ -1,4 +1,5 @@
 #include <quantra/app.hpp>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 
@@ -8,6 +9,7 @@
 #include "platform/linux/gtk_window.hpp"
 #elif defined(__APPLE__)
 #include "platform/macos/cocoa_window.h"
+#include "platform/macos/app_loop.h"
 #endif
 
 namespace quantra {
@@ -47,13 +49,17 @@ std::shared_ptr<IWindow> App::create_window(const WindowOptions& options) {
 std::shared_ptr<IWindow> App::create_window_from_config(const std::string& config_file) {
     WindowOptions options;
 
-    std::vector<std::string> candidates = {
+    std::vector<std::string> candidates;
+    if (const char* env_config = std::getenv("QUANTRA_CONFIG")) {
+        candidates.push_back(env_config);
+    }
+    candidates.insert(candidates.end(), {
         config_file,
         "../" + config_file,
         "../../" + config_file,
         "quantra.config.json",
         "../quantra.config.json"
-    };
+    });
 
 #if defined(_WIN32)
     wchar_t exe_path[MAX_PATH];
@@ -131,8 +137,7 @@ int App::run() {
     gtk_main();
     return exit_code_;
 #elif defined(__APPLE__)
-    // Cocoa NSApplication run
-    // [NSApp run];
+    macos_run_loop();
     return exit_code_;
 #else
     return 0;
@@ -148,7 +153,7 @@ void App::quit(int exit_code) {
 #elif defined(__linux__)
     gtk_main_quit();
 #elif defined(__APPLE__)
-    // [NSApp stop:nil];
+    macos_terminate();
 #endif
 }
 
