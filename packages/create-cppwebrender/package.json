@@ -1,0 +1,23 @@
+{
+  "name": "create-cppwebrender",
+  "version": "0.1.0",
+  "description": "Scaffold a modern CppWebRender desktop application with Vite and C++20",
+  "bin": {
+    "create-cppwebrender": "./bin/index.js"
+  },
+  "main": "./bin/index.js",
+  "files": [
+    "bin",
+    "templates"
+  ],
+  "keywords": [
+    "create-cppwebrender",
+    "cppwebrender",
+    "tauri",
+    "electron",
+    "c++",
+    "vite"
+  ],
+  "author": "",
+  "license": "MIT"
+}

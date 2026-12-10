@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CppWebRender Demo</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="header">
+            <div class="logo-group">
+                <span class="badge">C++20</span>
+                <h1>CppWebRender</h1>
+            </div>
+            <p class="subtitle">Framework desktop leve estilo Tauri com backend nativo em C++</p>
+        </header>
+
+        <main class="grid">
+            <!-- Card 1: Greet IPC -->
+            <section class="card">
+                <h2>1. Chamada Síncrona (RPC)</h2>
+                <p>Envia dados do JavaScript para o C++ e recebe a resposta imediata.</p>
+                <div class="input-row">
+                    <input type="text" id="nameInput" placeholder="Digite seu nome..." value="Gabriel">
+                    <button id="greetBtn" class="btn primary">Saudar C++</button>
+                </div>
+                <div id="greetResult" class="result-box">Aguardando chamada...</div>
+            </section>
+
+            <!-- Card 2: Fibonacci Async (Worker Thread) -->
+            <section class="card">
+                <h2>2. Tarefa Assíncrona (Thread Pool)</h2>
+                <p>Executa cálculo pesado em worker thread sem travar a interface.</p>
+                <div class="input-row">
+                    <label for="fibInput">Fibonacci de (N):</label>
+                    <input type="number" id="fibInput" value="35" min="1" max="45">
+                    <button id="fibBtn" class="btn secondary">Calcular</button>
+                </div>
+                <div id="fibResult" class="result-box">Resultado aparecerá aqui...</div>
+            </section>
+
+            <!-- Card 3: Events (EventBus) -->
+            <section class="card">
+                <h2>3. Barramento de Eventos (EventBus)</h2>
+                <p>O C++ emite eventos assíncronos escutados pelo <code>listen()</code> do frontend.</p>
+                <div class="input-row">
+                    <input type="text" id="eventMsgInput" placeholder="Mensagem do evento..." value="Olá do Frontend!">
+                    <button id="eventBtn" class="btn accent">Disparar Evento</button>
+                </div>
+                <div id="eventLog" class="log-box">Nenhum evento recebido ainda.</div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <span>Motor: System WebView2 (Chromium)</span>
+            <span>Consumo de RAM: ~35 MB</span>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

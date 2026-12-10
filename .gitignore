@@ -1,0 +1,30 @@
+# Build directories
+build/
+bin/
+obj/
+dist/
+*.dir/
+
+# Node & dependencies
+node_modules/
+package-lock.json
+
+# IDE & Editor artifacts
+.vs/
+.vscode/
+*.sln
+*.vcxproj*
+*.user
+*.suo
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.exe
+*.dll
+
+# Test sandbox
+test-vite-app/build/
+test-vite-app/dist/
+test-vite-app/node_modules/
+test-vite-app/package-lock.json

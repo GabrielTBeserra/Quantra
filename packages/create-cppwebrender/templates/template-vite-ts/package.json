@@ -1,0 +1,19 @@
+{
+  "name": "{{PROJECT_NAME}}",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "cppwebrender dev",
+    "build": "cppwebrender build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@cppwebrender/api": "{{API_DEP}}"
+  },
+  "devDependencies": {
+    "@cppwebrender/cli": "{{CLI_DEP}}",
+    "typescript": "^5.4.5",
+    "vite": "^5.2.0"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@cppwebrender/cli",
+  "version": "0.1.0",
+  "description": "Command line interface for CppWebRender desktop applications",
+  "bin": {
+    "cppwebrender": "./bin/cppwebrender.js"
+  },
+  "main": "src/index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "cppwebrender",
+    "cli",
+    "tauri",
+    "electron",
+    "c++",
+    "vite"
+  ],
+  "author": "",
+  "license": "MIT"
+}

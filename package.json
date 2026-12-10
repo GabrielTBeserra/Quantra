@@ -1,0 +1,14 @@
+{
+  "name": "cppwebrender-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run --workspace=@cppwebrender/api build",
+    "create": "node packages/create-cppwebrender/bin/index.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5"
+  }
+}
