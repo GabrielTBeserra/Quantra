@@ -10,12 +10,18 @@ Guidance for AI agents and contributors working in this repository.
 
 ```
 include/quantra/          # Public C++ API headers (app.hpp, window.hpp, webview.hpp,
-                          # ipc.hpp, event.hpp, thread_pool.hpp, types.hpp)
-src/                      # Core implementation (app.cpp, ipc.cpp, thread_pool.cpp)
+                          # ipc.hpp, event.hpp, thread_pool.hpp, types.hpp,
+                          # logger.hpp, platform_services.hpp, builtin_commands.hpp, version.hpp)
+src/                      # Core implementation (app.cpp, ipc.cpp, thread_pool.cpp,
+                          # builtin_commands.cpp = ~40 `quantra:*` internal IPC commands,
+                          # platform_services_stub.cpp for Linux/macOS)
 src/platform/windows/     # Win32 + WebView2 implementation
+                          # (webview2_impl, win32_window, platform_services_win32.cpp
+                          #  = dialogs/clipboard/tray/toast/menus/paths/single-instance)
 src/platform/linux/       # GTK3 + WebKitGTK implementation (untested)
 src/platform/macos/       # Cocoa + WKWebView implementation, Obj-C++ (untested)
 cmake/FindOrFetchWebView2.cmake  # Downloads WebView2 SDK via NuGet on Windows
+tests/                    # quantra_smoke_test — core IPC/eventbus smoke test (no webview)
 packages/api/             # quantra-api — frontend TS SDK (invoke/emit/listen)
 packages/cli/             # quantra-cli — `quantra dev|build|package` commands
 packages/create-quantra/  # create-quantra — scaffolder + templates + framework/

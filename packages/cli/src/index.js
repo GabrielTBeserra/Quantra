@@ -3,6 +3,10 @@ const path = require('path');
 const { spawn, execSync } = require('child_process');
 const http = require('http');
 
+let VERBOSE = false;
+function setVerbose(v) { VERBOSE = v; }
+function vlog(...args) { if (VERBOSE) console.log('\x1b[90m[verbose]\x1b[0m', ...args); }
+
 function findCMake() {
     try {
         const out = execSync(process.platform === 'win32' ? 'where cmake' : 'which cmake', { stdio: 'pipe' }).toString();
@@ -119,19 +123,51 @@ function findExecutable(buildDir, appName = null) {
         const match = candidates.find(c => path.basename(c, path.extname(c)).toLowerCase() === appName.toLowerCase());
         if (match) return match;
     }
-    // Return first executable that isn't cmake/compiler helper
-    return candidates[0];
+    // Filter out cmake/compiler helper executables
+    const real = candidates.filter(c => !/^(cmake-|CompilerId|cmTC)/i.test(path.basename(c)));
+    return real[0] || candidates[0];
 }
 
-async function dev(cwd = process.cwd()) {
+function runCmd(cmd, args, cwd) {
+    return new Promise((resolve, reject) => {
+        const p = spawn(cmd, args, { cwd, stdio: VERBOSE ? 'inherit' : 'inherit' });
+        p.on('close', code => code === 0 ? resolve() : reject(new Error(`${path.basename(cmd)} ${args[0]} failed with code ${code}`)));
+    });
+}
+
+function cmakeArgs(buildDir, srcCppDir) {
+    const args = ['-B', buildDir, '-S', srcCppDir];
+    if (process.platform === 'win32') {
+        args.push('-A', 'x64');
+    }
+    return args;
+}
+
+async function compileBackend(cmakeBin, srcCppDir, buildDir, configName) {
+    await runCmd(cmakeBin, cmakeArgs(buildDir, srcCppDir), path.dirname(buildDir));
+    await runCmd(cmakeBin, ['--build', buildDir, '--config', configName], path.dirname(buildDir));
+}
+
+async function dev(cwd = process.cwd(), opts = {}) {
     console.log('\x1b[36m%s\x1b[0m', 'Starting Quantra dev mode with Vite HMR...');
     const config = readConfig(cwd);
     const cmakeBin = findCMake();
 
+    // Port override: --port N or config.devUrl
+    let devUrl = config.devUrl || 'http://localhost:5173';
+    if (opts.port) {
+        const u = new URL(devUrl);
+        u.port = String(opts.port);
+        devUrl = u.toString().replace(/\/$/, '');
+    }
+    vlog('devUrl =', devUrl);
+
     // 1. Start Vite dev server
     console.log('\x1b[34m%s\x1b[0m', 'Starting Vite frontend dev server...');
     const npmCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    const viteProcess = spawn(npmCmd, ['vite'], {
+    const viteArgs = ['vite'];
+    if (opts.port) viteArgs.push('--port', String(opts.port));
+    const viteProcess = spawn(npmCmd, viteArgs, {
         cwd,
         stdio: 'inherit',
         shell: true
@@ -147,7 +183,6 @@ async function dev(cwd = process.cwd()) {
     process.on('SIGTERM', () => { cleanup(); process.exit(0); });
 
     // 2. Wait for the Vite server
-    const devUrl = config.devUrl || 'http://localhost:5173';
     console.log(`Waiting for Vite server at ${devUrl}...`);
     try {
         await waitForUrl(devUrl);
@@ -160,48 +195,78 @@ async function dev(cwd = process.cwd()) {
     console.log('\x1b[34m%s\x1b[0m', 'Compiling C++20 backend with CMake...');
     const srcCppDir = fs.existsSync(path.join(cwd, 'src-cpp')) ? path.join(cwd, 'src-cpp') : cwd;
     const buildDir = path.join(cwd, 'build');
+    const appName = config.name || null;
 
-    const cmakeConfigArgs = ['-B', buildDir, '-S', srcCppDir];
-    if (process.platform === 'win32') {
-        cmakeConfigArgs.push('-A', 'x64');
-    }
+    await compileBackend(cmakeBin, srcCppDir, buildDir, 'Debug');
 
-    const confRes = spawn(cmakeBin, cmakeConfigArgs, { cwd, stdio: 'inherit' });
-    await new Promise((resolve, reject) => {
-        confRes.on('close', code => code === 0 ? resolve() : reject(new Error(`CMake configure failed with code ${code}`)));
-    });
-
-    const buildRes = spawn(cmakeBin, ['--build', buildDir, '--config', 'Debug'], { cwd, stdio: 'inherit' });
-    await new Promise((resolve, reject) => {
-        buildRes.on('close', code => code === 0 ? resolve() : reject(new Error(`CMake build failed with code ${code}`)));
-    });
-
-    // 4. Locate and launch the C++ binary
-    const exe = findExecutable(buildDir);
+    // 4. Locate and launch the C++ binary (filtered by app name)
+    const exe = findExecutable(buildDir, appName);
     if (!exe) {
         cleanup();
         throw new Error('No C++ executable found in the build directory!');
     }
 
     console.log('\x1b[32m%s\x1b[0m', `Launching C++ application: ${exe} connected to ${devUrl}`);
-    const appProcess = spawn(exe, [devUrl], {
+    let appProcess = spawn(exe, [devUrl], {
         cwd: path.dirname(exe),
-        stdio: 'inherit'
+        stdio: 'inherit',
+        env: { ...process.env, QUANTRA_VERBOSE: VERBOSE ? '1' : '0' }
     });
+    let exitedByWatch = false;
 
     appProcess.on('close', (code) => {
+        if (exitedByWatch) return; // watch restart handles it
         console.log(`[Quantra] Window closed (exit code ${code}).`);
         cleanup();
         process.exit(code || 0);
     });
+
+    // 5. Watch src-cpp for changes -> rebuild + relaunch backend
+    let rebuildTimer = null;
+    let rebuilding = false;
+    const watcher = fs.watch(srcCppDir, { recursive: true }, (_evt, filename) => {
+        if (!filename || !/\.(cpp|hpp|h|mm|cc|cxx|rc|manifest|txt)$/i.test(filename)) return;
+        if (filename.startsWith('build' + path.sep)) return;
+        clearTimeout(rebuildTimer);
+        rebuildTimer = setTimeout(async () => {
+            if (rebuilding) return;
+            rebuilding = true;
+            console.log('\x1b[34m%s\x1b[0m', `\n[watch] ${filename} changed — rebuilding backend...`);
+            try {
+                await runCmd(cmakeBin, ['--build', buildDir, '--config', 'Debug'], cwd);
+                const newExe = findExecutable(buildDir, appName);
+                if (newExe) {
+                    console.log('\x1b[32m%s\x1b[0m', '[watch] Relaunching app...');
+                    exitedByWatch = true;
+                    try { appProcess.kill(); } catch (_) {}
+                    appProcess = spawn(newExe, [devUrl], {
+                        cwd: path.dirname(newExe),
+                        stdio: 'inherit',
+                        env: { ...process.env, QUANTRA_VERBOSE: VERBOSE ? '1' : '0' }
+                    });
+                    appProcess.on('close', (code) => {
+                        if (exitedByWatch) return;
+                        cleanup();
+                        process.exit(code || 0);
+                    });
+                    exitedByWatch = false;
+                }
+            } catch (e) {
+                console.error('\x1b[31m%s\x1b[0m', `[watch] Rebuild failed: ${e.message}`);
+            }
+            rebuilding = false;
+        }, 600);
+    });
+    watcher.unref?.();
 }
 
 async function build(cwd = process.cwd()) {
     console.log('\x1b[36m%s\x1b[0m', 'Building Quantra application for production...');
     const cmakeBin = findCMake();
     const config = readConfig(cwd);
+    const appName = config.name || null;
 
-    // 1. Build do Vite
+    // 1. Vite build
     console.log('\x1b[34m%s\x1b[0m', '[1/3] Bundling Vite frontend to dist/...');
     const npmCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     const viteBuild = spawn(npmCmd, ['vite', 'build'], { cwd, stdio: 'inherit', shell: true });
@@ -213,24 +278,10 @@ async function build(cwd = process.cwd()) {
     console.log('\x1b[34m%s\x1b[0m', '[2/3] Compiling C++20 backend in Release mode...');
     const srcCppDir = fs.existsSync(path.join(cwd, 'src-cpp')) ? path.join(cwd, 'src-cpp') : cwd;
     const buildDir = path.join(cwd, 'build');
-
-    const cmakeConfigArgs = ['-B', buildDir, '-S', srcCppDir];
-    if (process.platform === 'win32') {
-        cmakeConfigArgs.push('-A', 'x64');
-    }
-
-    const confRes = spawn(cmakeBin, cmakeConfigArgs, { cwd, stdio: 'inherit' });
-    await new Promise((resolve, reject) => {
-        confRes.on('close', code => code === 0 ? resolve() : reject(new Error(`CMake configure failed with code ${code}`)));
-    });
-
-    const buildRes = spawn(cmakeBin, ['--build', buildDir, '--config', 'Release'], { cwd, stdio: 'inherit' });
-    await new Promise((resolve, reject) => {
-        buildRes.on('close', code => code === 0 ? resolve() : reject(new Error(`CMake build failed with code ${code}`)));
-    });
+    await compileBackend(cmakeBin, srcCppDir, buildDir, 'Release');
 
     // 3. Locate binary and copy dist
-    const exe = findExecutable(buildDir);
+    const exe = findExecutable(buildDir, appName);
     if (!exe) {
         throw new Error('Release executable not found!');
     }
@@ -315,6 +366,22 @@ async function packageApp(cwd = process.cwd()) {
         fs.cpSync(distSrc, distTarget, { recursive: true });
     }
 
+    // Runtime requirements note inside the bundle
+    fs.writeFileSync(path.join(bundleDir, 'RUNTIME-REQUIREMENTS.txt'), [
+        `${appName} — runtime requirements`,
+        ``,
+        process.platform === 'win32'
+            ? `Windows: Microsoft Edge WebView2 Runtime must be installed.`
+            : `Linux: gtk+-3.0 and webkit2gtk-4.1 (or 4.0) must be installed.`,
+        process.platform === 'win32'
+            ? `Most Windows 10/11 systems already have it. Otherwise:`
+            : ``,
+        process.platform === 'win32'
+            ? `https://developer.microsoft.com/microsoft-edge/webview2`
+            : ``,
+        ``
+    ].join('\n'));
+
     console.log(`Creating distributable archive: ${zipName}...`);
 
     if (process.platform === 'win32') {
@@ -332,10 +399,23 @@ async function packageApp(cwd = process.cwd()) {
     console.log('Ready for GitHub Releases or distribution upload.\n');
 }
 
+function clean(cwd = process.cwd()) {
+    for (const dir of ['build', 'out']) {
+        const p = path.join(cwd, dir);
+        if (fs.existsSync(p)) {
+            fs.rmSync(p, { recursive: true, force: true });
+            console.log(`Removed ${p}`);
+        }
+    }
+    console.log('\x1b[32m%s\x1b[0m', 'Clean complete.');
+}
+
 module.exports = {
     findCMake,
     readConfig,
+    setVerbose,
     dev,
     build,
-    packageApp
+    packageApp,
+    clean
 };

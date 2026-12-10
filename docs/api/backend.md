@@ -98,3 +98,83 @@ return app.run();
 
 ### `void App::quit(int exit_code = 0)`
 Requests application termination and breaks the message loop.
+
+---
+
+## Struct: `quantra::WindowOptions`
+
+```cpp
+quantra::WindowOptions opt;
+opt.app_name        = "my-app";       // user-data folder + single-instance key
+opt.title           = "My App";
+opt.width           = 1024;
+opt.height          = 768;
+opt.resizable       = true;
+opt.frameless       = false;
+opt.fullscreen      = false;
+opt.dev_tools       = true;
+opt.single_instance = false;
+opt.zoom_factor     = 1.0;
+opt.icon_path       = "assets/app.ico";
+opt.dev_url         = "http://localhost:5173";
+opt.dist_path       = "dist";
+opt.custom_scheme_host = "app.localhost";
+opt.allowed_origins = { "https://cdn.example.com" };
+opt.fs_allowlist    = { "$APPDATA/my-app", "$HOME/Documents" };
+opt.menu            = json::parse(R"([{"label":"File","submenu":[{"id":"quit","label":"Quit"}]}])");
+```
+
+- `fs_allowlist` gates every `quantra:fs_*` IPC command — empty means fs is disabled for that window. Aliases: `$APPDATA`, `$LOCALAPPDATA`, `$HOME`, `$TEMP`, `$CWD`, `$EXE_DIR`, `$DESKTOP`, `$DOCUMENTS`, `$DOWNLOADS`.
+- `allowed_origins` extends the IPC origin check beyond `dev_url`/`custom_scheme_host`/`url`.
+
+---
+
+## Class: `quantra::IWindow`
+
+Handle returned by `create_window` / `create_window_from_config`.
+
+```cpp
+window->show(); window->hide(); window->close();
+window->set_title("Title");
+window->set_size(1280, 800);
+window->set_fullscreen(true);
+window->minimize(); window->maximize(); window->focus(); window->center();
+bool m = window->is_maximized();
+auto pos  = window->get_position(); // {"x":..,"y":..}
+auto size = window->get_size();     // {"width":..,"height":..}
+window->start_drag();               // frameless drag
+window->set_zoom(1.25);
+
+// Lifecycle + events
+window->set_on_closed([] { /* window closed */ });
+window->set_window_event_callback([](const std::string& event, const quantra::json& data) {
+    // "focus", "blur", "close-requested", "resized", ...
+});
+
+// Tray / notifications / menus
+window->set_tray("assets/tray.ico", "My App");
+window->remove_tray();
+window->notify("Title", "Body");
+window->set_menu(menu_json);
+window->set_menu_event_callback([](const std::string& item_id) { /* menu click */ });
+```
+
+The last window closing quits the app; intermediate windows closing only destroy that window (multi-window support).
+
+---
+
+## Logging
+
+```cpp
+#include <quantra/logger.hpp>
+quantra::log::info("starting");   // also: quantra::log::warn / error
+```
+
+---
+
+## Version
+
+```cpp
+#include <quantra/version.hpp>
+std::string v = QUANTRA_VERSION;    // e.g. "0.2.0"
+```

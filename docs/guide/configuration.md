@@ -2,6 +2,8 @@
 
 Every Quantra application is configured via a `quantra.config.json` file placed in the root directory.
 
+The config file is located at runtime by searching (in order): the `QUANTRA_CONFIG` environment variable, the executable directory, then upward through parent directories. Set `QUANTRA_CONFIG=/absolute/path/quantra.config.json` to pin the location deterministically.
+
 ---
 
 ## Example `quantra.config.json`
@@ -16,10 +18,23 @@ Every Quantra application is configured via a `quantra.config.json` file placed 
   "minHeight": 300,
   "resizable": true,
   "frameless": false,
+  "fullscreen": false,
   "devTools": true,
+  "singleInstance": false,
+  "zoom": 1.0,
+  "icon": "assets/app.ico",
   "devUrl": "http://localhost:5173",
   "distPath": "dist",
-  "customSchemeHost": "app.localhost"
+  "customSchemeHost": "app.localhost",
+  "allowedOrigins": ["https://cdn.example.com"],
+  "fsAllowlist": ["$APPDATA/my-app", "$HOME/Documents/my-app"],
+  "menu": [
+    { "label": "File", "submenu": [
+      { "id": "open", "label": "Open…", "accelerator": "Ctrl+O" },
+      { "type": "separator" },
+      { "id": "quit", "label": "Quit" }
+    ]}
+  ]
 }
 ```
 
@@ -29,15 +44,30 @@ Every Quantra application is configured via a `quantra.config.json` file placed 
 
 | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `name` | `string` | `"quantra-app"` | Machine-readable project identifier used for binary output naming. |
+| `name` | `string` | `"quantra-app"` | App identifier. Used for the user-data folder name and the single-instance mutex key. |
 | `title` | `string` | `"Quantra Application"` | Default window title displayed on the native window titlebar. |
 | `width` | `number` | `1024` | Initial window width in logical screen pixels. |
 | `height` | `number` | `768` | Initial window height in logical screen pixels. |
 | `minWidth` | `number` | `300` | Minimum allowed window width when resized by the user. |
 | `minHeight` | `number` | `200` | Minimum allowed window height when resized by the user. |
 | `resizable` | `boolean` | `true` | Whether the window can be resized by the user. |
-| `frameless` | `boolean` | `false` | When true, removes the OS title bar and borders for custom header designs. |
+| `frameless` | `boolean` | `false` | When true, removes the OS title bar and borders for custom header designs. Use `appWindow.startDrag()` from a custom titlebar to move the window. |
+| `fullscreen` | `boolean` | `false` | Start the window in fullscreen mode. |
 | `devTools` | `boolean` | `true` | Enables F12 DevTools inspection during development. |
-| `devUrl` | `string` | `"http://localhost:5173"` | Development server URL monitored by `quantra dev`. |
-| `distPath` | `string` | `"dist"` | Directory containing the compiled frontend production assets. |
+| `singleInstance` | `boolean` | `false` | When true, a second launch of the app focuses the existing window instead of opening a new process (Windows). |
+| `zoom` | `number` | `1.0` | Initial webview zoom factor (1.0 = 100%). |
+| `icon` | `string` | `""` | Path to a `.ico` file for the window/taskbar icon (Windows). |
+| `devUrl` | `string` | `"http://localhost:5173"` | Development server URL monitored by `quantra dev`. When reachable, the webview navigates to it instead of `distPath`. |
+| `distPath` | `string` | `"dist"` | Directory containing the compiled frontend production assets, served under the `customSchemeHost` origin. |
 | `customSchemeHost` | `string` | `"app.localhost"` | Virtual domain mapped to the `distPath` folder (`https://app.localhost/`). |
+| `url` | `string` | `""` | Load a remote URL directly instead of `devUrl`/`distPath`. |
+| `allowedOrigins` | `string[]` | `[]` | Extra origins allowed to use the IPC bridge. The `devUrl`, `customSchemeHost`, and `url` origins are always allowed; messages from any other origin (e.g. a cross-origin iframe) are rejected. |
+| `fsAllowlist` | `string[]` | `[]` | Directory roots the `fs.*` frontend commands may access. **Empty = all fs commands disabled.** Supports aliases: `$APPDATA`, `$LOCALAPPDATA`, `$HOME`, `$TEMP`, `$CWD`, `$EXE_DIR`, `$DESKTOP`, `$DOCUMENTS`, `$DOWNLOADS`. |
+| `menu` | `object[]` | `null` | Native menu bar spec: `[{label, submenu:[{id,label,accelerator,enabled}]}]`. Menu item clicks are emitted to JS as `quantra:menu` events with the item `id`. |
+
+---
+
+## Security notes
+
+- **`fsAllowlist` is deny-by-default.** If the array is missing or empty, every `fs.*` call from JS fails with `PERMISSION_DENIED`. Grant only the directories your app actually needs — e.g. `"$APPDATA/my-app"` instead of `$HOME`.
+- **`allowedOrigins`** controls which web origins may invoke native commands. Third-party iframes and remote content are blocked by default.

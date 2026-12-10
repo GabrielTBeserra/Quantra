@@ -69,18 +69,16 @@ int main(int argc, char* argv[]) {
         return { {"success", true} };
     });
 
-    // Create window using config
-    auto window = app.create_window_from_config("quantra.config.json");
-
-    // Override with dev URL if passed via CLI argument
+    // Create window using config; the dev server URL (passed by `quantra dev`
+    // as argv[1]) overrides dist/url so the first navigation is correct.
+    std::string dev_url;
     if (argc > 1) {
         std::string arg1 = argv[1];
         if (arg1.rfind("http://", 0) == 0 || arg1.rfind("https://", 0) == 0) {
-            if (window && window->get_webview()) {
-                window->get_webview()->navigate(arg1);
-            }
+            dev_url = arg1;
         }
     }
+    auto window = app.create_window_from_config("quantra.config.json", dev_url);
 
     std::cout << "[Quantra] Application running.\n";
     return app.run();

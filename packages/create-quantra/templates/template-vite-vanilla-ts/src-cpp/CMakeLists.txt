@@ -4,17 +4,33 @@ project({{PROJECT_NAME}} LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Quantra framework — vendored locally, no downloads required
+# Static MSVC runtime — packaged exe runs on clean Windows installs
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+# Quantra framework — vendored locally, no framework downloads required.
+# (Only the Microsoft WebView2 SDK is fetched via NuGet on first Windows build.)
 add_subdirectory(quantra)
 
 add_executable({{PROJECT_NAME}}
     main.cpp
 )
 
+# Windows app manifest (DPI awareness, common-controls v6) + VERSIONINFO
+if(WIN32)
+    target_sources({{PROJECT_NAME}} PRIVATE res/app.rc res/app.manifest)
+endif()
+
 target_link_libraries({{PROJECT_NAME}}
     PRIVATE
         quantra_core
 )
+
+if(MSVC)
+    target_compile_options({{PROJECT_NAME}} PRIVATE /W4)
+    target_compile_definitions({{PROJECT_NAME}} PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
 
 if(WIN32)
     quantra_copy_webview2_dll({{PROJECT_NAME}})

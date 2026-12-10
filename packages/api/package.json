@@ -1,6 +1,6 @@
 {
   "name": "quantra-api",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Frontend TypeScript/JavaScript SDK for Quantra desktop applications",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
@@ -14,13 +14,15 @@
   },
   "scripts": {
     "build": "tsc && tsc -p tsconfig.esm.json && node -e \"const fs=require('fs');fs.copyFileSync('dist-esm/index.js','dist/index.mjs');fs.rmSync('dist-esm',{recursive:true,force:true})\"",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test": "vitest run"
   },
   "files": [
     "dist"
   ],
   "devDependencies": {
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "vitest": "^2.1.8"
   },
   "keywords": [
     "quantra",
