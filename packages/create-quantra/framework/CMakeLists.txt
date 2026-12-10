@@ -40,6 +40,8 @@ elseif(APPLE)
     enable_language(OBJCXX)
 
     list(APPEND PLATFORM_SOURCES
+        src/platform/macos/app_loop.h
+        src/platform/macos/app_loop.mm
         src/platform/macos/cocoa_window.h
         src/platform/macos/cocoa_window.mm
         src/platform/macos/wkwebview_impl.h

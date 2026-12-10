@@ -128,7 +128,7 @@ async function dev(cwd = process.cwd()) {
     const config = readConfig(cwd);
     const cmakeBin = findCMake();
 
-    // 1. Iniciar Vite dev server
+    // 1. Start Vite dev server
     console.log('\x1b[34m%s\x1b[0m', 'Starting Vite frontend dev server...');
     const npmCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     const viteProcess = spawn(npmCmd, ['vite'], {
@@ -146,7 +146,7 @@ async function dev(cwd = process.cwd()) {
     process.on('SIGINT', () => { cleanup(); process.exit(0); });
     process.on('SIGTERM', () => { cleanup(); process.exit(0); });
 
-    // 2. Aguardar o servidor Vite
+    // 2. Wait for the Vite server
     const devUrl = config.devUrl || 'http://localhost:5173';
     console.log(`Waiting for Vite server at ${devUrl}...`);
     try {
@@ -156,7 +156,7 @@ async function dev(cwd = process.cwd()) {
         console.error('\x1b[31m%s\x1b[0m', `Warning: Vite server took too long to respond (${err.message}). Continuing...`);
     }
 
-    // 3. Compilar backend C++
+    // 3. Compile C++ backend
     console.log('\x1b[34m%s\x1b[0m', 'Compiling C++20 backend with CMake...');
     const srcCppDir = fs.existsSync(path.join(cwd, 'src-cpp')) ? path.join(cwd, 'src-cpp') : cwd;
     const buildDir = path.join(cwd, 'build');
@@ -176,11 +176,11 @@ async function dev(cwd = process.cwd()) {
         buildRes.on('close', code => code === 0 ? resolve() : reject(new Error(`CMake build failed with code ${code}`)));
     });
 
-    // 4. Localizar e executar o binário C++
+    // 4. Locate and launch the C++ binary
     const exe = findExecutable(buildDir);
     if (!exe) {
         cleanup();
-        throw new Error('Nenhum executável C++ encontrado no diretório de build!');
+        throw new Error('No C++ executable found in the build directory!');
     }
 
     console.log('\x1b[32m%s\x1b[0m', `Launching C++ application: ${exe} connected to ${devUrl}`);
@@ -229,10 +229,10 @@ async function build(cwd = process.cwd()) {
         buildRes.on('close', code => code === 0 ? resolve() : reject(new Error(`CMake build failed with code ${code}`)));
     });
 
-    // 3. Localizar binário e copiar dist
+    // 3. Locate binary and copy dist
     const exe = findExecutable(buildDir);
     if (!exe) {
-        throw new Error('Executável Release não encontrado!');
+        throw new Error('Release executable not found!');
     }
 
     const exeDir = path.dirname(exe);
