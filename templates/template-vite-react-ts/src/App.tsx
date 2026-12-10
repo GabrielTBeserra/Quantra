@@ -13,13 +13,16 @@ export default function App() {
   const [eventLog, setEventLog] = useState('No events received yet.');
 
   useEffect(() => {
-    const unlisten = listen<{ message: string; timestamp: number }>('system_event', (payload) => {
+    let unlisten: (() => void) | undefined;
+    listen<{ message: string; timestamp: number }>('system_event', (payload) => {
       const time = new Date(payload.timestamp).toLocaleTimeString();
       setEventLog(`[${time}] ${payload.message}`);
+    }).then((u) => {
+      unlisten = u;
     });
 
     return () => {
-      unlisten();
+      unlisten?.();
     };
   }, []);
 
