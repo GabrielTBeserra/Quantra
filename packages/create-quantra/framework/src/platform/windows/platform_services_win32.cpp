@@ -6,9 +6,12 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl.h>
+#include <winhttp.h>
+#include <dbghelp.h>
 #include <filesystem>
 #include <vector>
 #include <array>
+#include <sstream>
 
 namespace quantra::platform {
 
@@ -176,8 +179,8 @@ bool shell_open(const std::string& target, std::string& err) {
     return true;
 }
 
-std::string clipboard_read_text() {
-    if (!OpenClipboard(nullptr)) return "";
+std::string clipboard_read_text(void* owner) {
+    if (!OpenClipboard(static_cast<HWND>(owner))) return "";
     HANDLE h = GetClipboardData(CF_UNICODETEXT);
     std::string out;
     if (h) {
@@ -191,9 +194,9 @@ std::string clipboard_read_text() {
     return out;
 }
 
-bool clipboard_write_text(const std::string& text, std::string& err) {
+bool clipboard_write_text(const std::string& text, std::string& err, void* owner) {
     std::wstring w = to_wide(text);
-    if (!OpenClipboard(nullptr)) {
+    if (!OpenClipboard(static_cast<HWND>(owner))) {
         err = "OpenClipboard failed";
         return false;
     }
@@ -342,6 +345,8 @@ std::string context_menu(void* parent, const json& items, int x, int y) {
 
 static HANDLE g_single_instance_mutex = nullptr;
 static const wchar_t* SINGLE_INSTANCE_CLASS = L"QuantraWindowClass";
+// Keep in sync with win32_window.hpp
+constexpr ULONG_PTR QUANTRA_COPYDATA_DEEP_LINK = 0x51544C4E; // "QTLN"
 
 bool acquire_single_instance(const std::string& app_name) {
     std::wstring name = L"Local\\Quantra." + to_wide(app_name);
@@ -368,6 +373,216 @@ void release_single_instance() {
         CloseHandle(g_single_instance_mutex);
         g_single_instance_mutex = nullptr;
     }
+}
+
+// ---------- deep links ----------
+
+void register_protocols(const std::string& /*app_name*/, const std::vector<std::string>& schemes) {
+    wchar_t exe[MAX_PATH];
+    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
+    std::wstring cmd = L"\"" + std::wstring(exe) + L"\" \"%1\"";
+    for (const auto& scheme : schemes) {
+        std::wstring base = L"Software\\Classes\\" + to_wide(scheme);
+        HKEY key = nullptr;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, base.c_str(), 0, nullptr, 0,
+                            KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+            log().warn("Failed to register protocol: " + scheme);
+            continue;
+        }
+        std::wstring desc = L"URL:" + to_wide(scheme) + L" Protocol";
+        RegSetValueExW(key, nullptr, 0, REG_SZ,
+                       reinterpret_cast<const BYTE*>(desc.c_str()),
+                       static_cast<DWORD>((desc.size() + 1) * sizeof(wchar_t)));
+        RegSetValueExW(key, L"URL Protocol", 0, REG_SZ,
+                       reinterpret_cast<const BYTE*>(L""), sizeof(wchar_t));
+        RegCloseKey(key);
+
+        HKEY cmd_key = nullptr;
+        std::wstring open_cmd = base + L"\\shell\\open\\command";
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, open_cmd.c_str(), 0, nullptr, 0,
+                            KEY_WRITE, nullptr, &cmd_key, nullptr) == ERROR_SUCCESS) {
+            RegSetValueExW(cmd_key, nullptr, 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(cmd.c_str()),
+                           static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t)));
+            RegCloseKey(cmd_key);
+            log().info("Registered protocol: " + scheme + "://");
+        }
+    }
+}
+
+void forward_deep_link(const std::string& /*app_name*/, const std::string& url) {
+    HWND existing = FindWindowW(SINGLE_INSTANCE_CLASS, nullptr);
+    if (!existing) return;
+    COPYDATASTRUCT cds{};
+    cds.dwData = QUANTRA_COPYDATA_DEEP_LINK;
+    cds.cbData = static_cast<DWORD>(url.size() + 1);
+    cds.lpData = const_cast<char*>(url.c_str());
+    SendMessageW(existing, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds));
+}
+
+// ---------- crash reporting ----------
+
+static std::wstring g_crash_dir;
+
+static LONG WINAPI quantra_unhandled_filter(EXCEPTION_POINTERS* ep) {
+    if (!g_crash_dir.empty()) {
+        std::filesystem::create_directories(g_crash_dir);
+        wchar_t path[MAX_PATH];
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        swprintf_s(path, L"%s\\crash_%04d%02d%02d_%02d%02d%02d.dmp",
+                   g_crash_dir.c_str(), st.wYear, st.wMonth, st.wDay,
+                   st.wHour, st.wMinute, st.wSecond);
+        HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr,
+                                  CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE) {
+            MINIDUMP_EXCEPTION_INFORMATION info{};
+            info.ThreadId = GetCurrentThreadId();
+            info.ExceptionPointers = ep;
+            info.ClientPointers = FALSE;
+            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
+                              MiniDumpWithIndirectlyReferencedMemory, &info, nullptr, nullptr);
+            CloseHandle(file);
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void install_crash_handler(const std::string& app_name) {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    g_crash_dir = to_wide(known_folder(FOLDERID_LocalAppData)) + L"\\Quantra\\" +
+                  to_wide(app_name) + L"\\crashes";
+    SetUnhandledExceptionFilter(quantra_unhandled_filter);
+    log().info("Crash handler installed — dumps: " + to_utf8(g_crash_dir));
+}
+
+// ---------- http client (WinHTTP) ----------
+
+void http_request(const json& args,
+                  std::function<void(const json&)> resolve,
+                  std::function<void(const std::string&)> reject) {
+    std::string method = args.value("method", "GET");
+    std::string url = args.value("url", "");
+    int timeout_ms = args.value("timeoutMs", 30000);
+    if (url.empty()) { reject("http_request requires 'url'"); return; }
+
+    std::wstring wurl = to_wide(url);
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t host[256], path[2048];
+    uc.lpszHostName = host; uc.dwHostNameLength = std::size(host);
+    uc.lpszUrlPath = path; uc.dwUrlPathLength = std::size(path);
+    if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &uc)) {
+        reject("Invalid URL: " + url);
+        return;
+    }
+    bool secure = (uc.nScheme == INTERNET_SCHEME_HTTPS);
+
+    HINTERNET session = WinHttpOpen(L"Quantra/0.2", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) { reject("WinHttpOpen failed"); return; }
+    WinHttpSetTimeouts(session, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
+
+    HINTERNET conn = WinHttpConnect(session, host, uc.nPort, 0);
+    if (!conn) { WinHttpCloseHandle(session); reject("WinHttpConnect failed"); return; }
+
+    HINTERNET req = WinHttpOpenRequest(conn, to_wide(method).c_str(), path,
+                                       nullptr, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                       secure ? WINHTTP_FLAG_SECURE : 0);
+    if (!req) {
+        WinHttpCloseHandle(conn); WinHttpCloseHandle(session);
+        reject("WinHttpOpenRequest failed");
+        return;
+    }
+
+    std::wstring headers;
+    for (auto& [k, v] : args.value("headers", json::object()).items()) {
+        headers += to_wide(k) + L": " + to_wide(v.get<std::string>()) + L"\r\n";
+    }
+    std::string body = args.value("body", "");
+
+    BOOL ok = WinHttpSendRequest(req,
+        headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
+        static_cast<DWORD>(headers.size()),
+        body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)body.data(),
+        static_cast<DWORD>(body.size()),
+        static_cast<DWORD>(body.size()), 0);
+    if (!ok || !WinHttpReceiveResponse(req, nullptr)) {
+        WinHttpCloseHandle(req); WinHttpCloseHandle(conn); WinHttpCloseHandle(session);
+        reject("Request failed (send/receive)");
+        return;
+    }
+
+    DWORD status = 0, sz = sizeof(status);
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                        WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX);
+
+    wchar_t status_text[128] = {};
+    DWORD st_len = sizeof(status_text);
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_TEXT,
+                        WINHTTP_HEADER_NAME_BY_INDEX, status_text, &st_len, WINHTTP_NO_HEADER_INDEX);
+
+    // Raw header block -> {name: value}
+    DWORD raw_len = 0;
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX,
+                        nullptr, &raw_len, WINHTTP_NO_HEADER_INDEX);
+    std::wstring raw(raw_len / sizeof(wchar_t) + 1, L'\0');
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX,
+                        raw.data(), &raw_len, WINHTTP_NO_HEADER_INDEX);
+    json resp_headers = json::object();
+    {
+        std::wstringstream ss(raw);
+        std::wstring line;
+        while (std::getline(ss, line)) {
+            auto colon = line.find(L':');
+            if (colon != std::wstring::npos) {
+                std::string k = to_utf8(line.substr(0, colon));
+                std::string v = to_utf8(line.substr(colon + 1));
+                while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.erase(v.begin());
+                if (!k.empty()) resp_headers[k] = v;
+            }
+        }
+    }
+
+    std::string body_bytes;
+    DWORD avail = 0;
+    while (WinHttpQueryDataAvailable(req, &avail) && avail > 0) {
+        size_t off = body_bytes.size();
+        body_bytes.resize(off + avail);
+        DWORD read = 0;
+        if (!WinHttpReadData(req, body_bytes.data() + off, avail, &read) || read == 0) break;
+        body_bytes.resize(off + read);
+    }
+
+    WinHttpCloseHandle(req); WinHttpCloseHandle(conn); WinHttpCloseHandle(session);
+
+    // Return text when valid UTF-8, base64 otherwise
+    bool utf8 = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                    body_bytes.data(), (int)body_bytes.size(), nullptr, 0) > 0
+                || body_bytes.empty();
+    json result = {
+        {"status", static_cast<int>(status)},
+        {"statusText", to_utf8(status_text)},
+        {"headers", resp_headers},
+    };
+    if (utf8) {
+        result["bodyText"] = body_bytes;
+    } else {
+        static const char* tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string b64;
+        int val = 0, valb = -6;
+        for (unsigned char c : body_bytes) {
+            val = (val << 8) + c; valb += 8;
+            while (valb >= 0) { b64.push_back(tbl[(val >> valb) & 0x3F]); valb -= 6; }
+        }
+        if (valb > -6) b64.push_back(tbl[((val << 8) >> (valb + 8)) & 0x3F]);
+        while (b64.size() % 4) b64.push_back('=');
+        result["bodyBase64"] = b64;
+    }
+    resolve(result);
 }
 
 } // namespace quantra::platform

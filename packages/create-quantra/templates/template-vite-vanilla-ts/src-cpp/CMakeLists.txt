@@ -17,8 +17,10 @@ add_executable({{PROJECT_NAME}}
     main.cpp
 )
 
-# Windows app manifest (DPI awareness, common-controls v6) + VERSIONINFO
+# Windows app manifest (DPI awareness, common-controls v6) + VERSIONINFO + icon.
+# RC include path lets app.rc resolve "res/app.ico" from any build dir.
 if(WIN32)
+    set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} /i\"${CMAKE_CURRENT_SOURCE_DIR}\"")
     target_sources({{PROJECT_NAME}} PRIVATE res/app.rc res/app.manifest)
 endif()
 

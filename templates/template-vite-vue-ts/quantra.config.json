@@ -1,14 +1,85 @@
 {
   "name": "{{PROJECT_NAME}}",
-  "title": "{{PROJECT_NAME}} Desktop App",
+  "title": "{{PROJECT_NAME}}",
   "width": 1024,
   "height": 720,
   "minWidth": 400,
   "minHeight": 300,
   "resizable": true,
   "frameless": false,
+  "fullscreen": false,
   "devTools": true,
+  "singleInstance": false,
+  "alwaysOnTop": false,
+  "skipTaskbar": false,
+  "crashReports": true,
+  "zoom": 1.0,
+  "icon": "res/app.ico",
   "devUrl": "http://localhost:5173",
   "distPath": "dist",
-  "customSchemeHost": "app.localhost"
+  "customSchemeHost": "app.localhost",
+  "url": "",
+  "allowedOrigins": [],
+  "fsAllowlist": [
+    "$CWD/data"
+  ],
+  "protocols": [],
+  "menu": [
+    {
+      "label": "File",
+      "submenu": [
+        {
+          "id": "file.new",
+          "label": "New",
+          "accelerator": "Ctrl+N"
+        },
+        {
+          "id": "file.open",
+          "label": "Open...",
+          "accelerator": "Ctrl+O"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "file.quit",
+          "label": "Quit",
+          "accelerator": "Ctrl+Q"
+        }
+      ]
+    },
+    {
+      "label": "View",
+      "submenu": [
+        {
+          "id": "view.reload",
+          "label": "Reload",
+          "accelerator": "F5"
+        },
+        {
+          "id": "view.zoom_in",
+          "label": "Zoom In",
+          "accelerator": "Ctrl+="
+        },
+        {
+          "id": "view.zoom_out",
+          "label": "Zoom Out",
+          "accelerator": "Ctrl+-"
+        }
+      ]
+    }
+  ],
+  "trayMenu": [
+    {
+      "id": "tray.show",
+      "label": "Show Window"
+    },
+    {
+      "type": "separator"
+    },
+    {
+      "id": "tray.quit",
+      "label": "Quit"
+    }
+  ]
 }

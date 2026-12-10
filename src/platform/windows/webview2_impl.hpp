@@ -3,6 +3,7 @@
 #ifdef _WIN32
 
 #include <quantra/webview.hpp>
+#include <quantra/security.hpp>
 #include <windows.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -41,9 +42,12 @@ public:
     // Called on the UI thread (from WndProc) to flush queued posts.
     void drain_post_queue();
 
+    // Navigation lifecycle -> callback(phase, url): "starting" | "completed"
+    void set_navigation_event_callback(std::function<void(const std::string&, const std::string&)> cb);
+
 private:
     void compute_allowed_origins(const WindowOptions& options);
-    bool is_origin_allowed(const std::wstring& source) const;
+    bool is_navigation_allowed(const std::wstring& uri) const;
     void register_event_handlers();
     std::wstring user_data_folder(const WindowOptions& options) const;
 
@@ -51,8 +55,11 @@ private:
     Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller_;
     Microsoft::WRL::ComPtr<ICoreWebView2> webview_;
     Microsoft::WRL::ComPtr<ICoreWebView2_3> webview2_3_;
+    Microsoft::WRL::ComPtr<ICoreWebView2_10> webview2_10_;
     std::function<void(const std::string&)> message_handler_;
+    std::function<void(const std::string&, const std::string&)> navigation_cb_;
     bool initialized_ = false;
+    bool dev_tools_ = true;
 
     // Thread-safe post queue — posts from worker threads are marshaled to the UI thread
     std::mutex post_mutex_;
@@ -60,7 +67,7 @@ private:
     static constexpr size_t kMaxQueuedPosts = 256;
     bool warned_backpressure_ = false;
 
-    std::vector<std::wstring> allowed_origins_;
+    OriginPolicy origin_policy_;
 };
 
 } // namespace quantra

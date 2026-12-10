@@ -13,17 +13,24 @@
 #include "platform/windows/win32_window.hpp"
 #elif defined(__linux__)
 #include "platform/linux/gtk_window.hpp"
+#include <glib.h>
 #elif defined(__APPLE__)
 #include "platform/macos/cocoa_window.h"
 #include "platform/macos/app_loop.h"
+#include <crt_externs.h>
 #endif
 
 namespace quantra {
 
 App::App() : ipc_(thread_pool_, event_bus_) {
-    ipc_.set_event_relay([this](const std::string& event, const json& payload) {
-        emit(event, payload);
+    ipc_.set_event_relay([this](const std::string& event, const json& payload, uint64_t target) {
+        if (target == 0) {
+            emit(event, payload);
+        } else {
+            emit_to_window(target, event, payload);
+        }
     });
+    detect_launch_url();
     register_builtin_commands(*this);
 }
 
@@ -57,7 +64,10 @@ void App::wire_window(std::shared_ptr<IWindow> window, uint64_t id) {
     });
 }
 
-std::shared_ptr<IWindow> App::create_window(const WindowOptions& options) {
+std::shared_ptr<IWindow> App::create_window(const WindowOptions& options, uint64_t* out_id) {
+    // Drain destroyed windows while it's safe (we're not inside a WndProc).
+    retired_windows_.clear();
+
     WindowOptions opts = options;
     validate_options(opts);
     std::string preload_script = IPCDispatcher::get_client_script();
@@ -73,16 +83,21 @@ std::shared_ptr<IWindow> App::create_window(const WindowOptions& options) {
     #error "Platform not supported yet by Quantra"
 #endif
 
-    wire_window(window, ++next_window_id_);
+    uint64_t id = ++next_window_id_;
+    wire_window(window, id);
     {
         std::lock_guard<std::mutex> lock(windows_mutex_);
-        windows_.emplace_back(next_window_id_, window);
-        window_options_[next_window_id_] = opts;
+        windows_.emplace_back(id, window);
+        window_options_[id] = opts;
     }
     last_options_ = opts;
+    if (out_id) *out_id = id;
 
     if (!opts.menu.is_null() && opts.menu.is_array()) {
         window->set_menu(opts.menu);
+    }
+    if (!opts.tray_menu.is_null() && opts.tray_menu.is_array()) {
+        window->set_tray_menu(opts.tray_menu);
     }
     return window;
 }
@@ -126,10 +141,12 @@ WindowOptions App::options_for(IWebView* webview) {
         if (w && w->get_webview().get() == webview) {
             auto it = window_options_.find(id);
             if (it != window_options_.end()) return it->second;
-            return last_options_;
+            break; // known window, missing options — do NOT fall back blindly
         }
     }
-    return last_options_;
+    // Fallback only when a single window exists — a retired window's webview
+    // must never inherit another window's allowlist.
+    return windows_.size() <= 1 ? last_options_ : WindowOptions{};
 }
 
 void App::validate_options(WindowOptions& options) {
@@ -212,6 +229,9 @@ WindowOptions App::parse_config_file(const std::string& config_file) {
             if (data.contains("devTools")) options.dev_tools = data["devTools"].get<bool>();
             if (data.contains("fullscreen")) options.fullscreen = data["fullscreen"].get<bool>();
             if (data.contains("singleInstance")) options.single_instance = data["singleInstance"].get<bool>();
+            if (data.contains("alwaysOnTop")) options.always_on_top = data["alwaysOnTop"].get<bool>();
+            if (data.contains("skipTaskbar")) options.skip_taskbar = data["skipTaskbar"].get<bool>();
+            if (data.contains("crashReports")) options.crash_reports = data["crashReports"].get<bool>();
             if (data.contains("zoom")) options.zoom_factor = data["zoom"].get<double>();
             if (data.contains("icon")) options.icon_path = data["icon"].get<std::string>();
             if (data.contains("url")) options.url = data["url"].get<std::string>();
@@ -219,7 +239,9 @@ WindowOptions App::parse_config_file(const std::string& config_file) {
             if (data.contains("customSchemeHost")) options.custom_scheme_host = data["customSchemeHost"].get<std::string>();
             if (data.contains("allowedOrigins")) options.allowed_origins = data["allowedOrigins"].get<std::vector<std::string>>();
             if (data.contains("fsAllowlist")) options.fs_allowlist = data["fsAllowlist"].get<std::vector<std::string>>();
+            if (data.contains("protocols")) options.protocols = data["protocols"].get<std::vector<std::string>>();
             if (data.contains("menu")) options.menu = data["menu"];
+            if (data.contains("trayMenu")) options.tray_menu = data["trayMenu"];
         } catch (const std::exception& e) {
             std::cerr << "[Quantra] Warning parsing " << config_file << ": " << e.what() << "\n";
         }
@@ -234,7 +256,18 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
                                                        const std::string& dev_url) {
     WindowOptions options = parse_config_file(config_file);
 
+    if (options.crash_reports) {
+        platform::install_crash_handler(options.app_name);
+    }
+    if (!options.protocols.empty()) {
+        platform::register_protocols(options.app_name, options.protocols);
+    }
+
     if (options.single_instance && !platform::acquire_single_instance(options.app_name)) {
+        // Forward our launch URL (deep link) to the running instance, then exit.
+        if (!launch_url_.empty()) {
+            platform::forward_deep_link(options.app_name, launch_url_);
+        }
         std::cerr << "[Quantra] Another instance of " << options.app_name << " is already running.\n";
         return nullptr;
     }
@@ -247,12 +280,60 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
     return create_window(options);
 }
 
+void App::detect_launch_url() {
+#if defined(_WIN32)
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return;
+    for (int i = 1; i < argc; i++) {
+        std::wstring arg = argv[i];
+        if (arg.find(L"://") != std::wstring::npos && arg.find(L"http") != 0) {
+            int size = WideCharToMultiByte(CP_UTF8, 0, arg.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string utf8(size, 0);
+            WideCharToMultiByte(CP_UTF8, 0, arg.c_str(), -1, utf8.data(), size, nullptr, nullptr);
+            if (!utf8.empty() && utf8.back() == '\0') utf8.pop_back();
+            launch_url_ = utf8;
+            break;
+        }
+    }
+    LocalFree(argv);
+#elif defined(__linux__)
+    std::ifstream cmdline("/proc/self/cmdline", std::ios::binary);
+    std::string raw((std::istreambuf_iterator<char>(cmdline)), std::istreambuf_iterator<char>());
+    size_t pos = 0;
+    bool first = true;
+    while (pos < raw.size()) {
+        std::string arg = raw.substr(pos, raw.find('\0', pos) - pos);
+        pos += arg.size() + 1;
+        if (first) { first = false; continue; }
+        if (arg.find("://") != std::string::npos && arg.rfind("http", 0) != 0) {
+            launch_url_ = arg;
+            break;
+        }
+    }
+#elif defined(__APPLE__)
+    char** argv = *_NSGetArgv();
+    int argc = *_NSGetArgc();
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        if (arg.find("://") != std::string::npos && arg.rfind("http", 0) != 0) {
+            launch_url_ = arg;
+            break;
+        }
+    }
+#endif
+}
+
 void App::handle(const std::string& cmd, CommandHandler handler) {
     ipc_.register_handler(cmd, std::move(handler));
 }
 
 void App::handle_async(const std::string& cmd, AsyncCommandHandler handler) {
     ipc_.register_async_handler(cmd, std::move(handler));
+}
+
+void App::handle_async_cancellable(const std::string& cmd, CancellableAsyncCommandHandler handler) {
+    ipc_.register_cancellable_async_handler(cmd, std::move(handler));
 }
 
 void App::emit(const std::string& event, const json& payload) {
@@ -269,14 +350,73 @@ void App::emit(const std::string& event, const json& payload) {
     }
 }
 
+void App::emit_to_window(uint64_t window_id, const std::string& event, const json& payload) {
+    event_bus_.emit(event, payload);
+    auto w = find_window_by_id(window_id);
+    if (w && w->get_webview()) {
+        ipc_.emit_to_webview(event, payload, w->get_webview());
+    } else {
+        log().warn("emit_to_window: no window with id " + std::to_string(window_id));
+    }
+}
+
+void App::run_on_ui_thread(std::function<void()> task) {
+#if defined(_WIN32)
+    // Any live Quantra HWND works — all windows live on the main thread.
+    HWND target = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(windows_mutex_);
+        for (auto& [id, w] : windows_) {
+            if (w) {
+                target = static_cast<HWND>(w->get_native_handle());
+                if (target) break;
+            }
+        }
+    }
+    if (target) {
+        win32_post_ui_task(target, std::move(task));
+    } else {
+        log().warn("run_on_ui_thread: no live window to marshal to");
+    }
+#elif defined(__linux__)
+    auto* heap_fn = new std::function<void()>(std::move(task));
+    g_idle_add([](gpointer data) -> gboolean {
+        auto* fn = static_cast<std::function<void()>*>(data);
+        (*fn)();
+        delete fn;
+        return G_SOURCE_REMOVE;
+    }, heap_fn);
+#elif defined(__APPLE__)
+    auto* heap_fn = new std::function<void()>(std::move(task));
+    dispatch_async_f(dispatch_get_main_queue(), heap_fn, [](void* data) {
+        auto* fn = static_cast<std::function<void()>*>(data);
+        (*fn)();
+        delete fn;
+    });
+#endif
+}
+
 int App::run() {
     running_ = true;
 
 #if defined(_WIN32)
     MSG msg{};
     while (running_ && GetMessage(&msg, nullptr, 0, 0)) {
-        TranslateMessage(&msg);
-        DispatchMessage(&msg);
+        // Menu accelerators (Ctrl+O etc.) translate to WM_COMMAND per window.
+        bool consumed = false;
+        {
+            std::lock_guard<std::mutex> lock(windows_mutex_);
+            for (auto& [id, w] : windows_) {
+                if (w && w->translate_accelerator(&msg)) {
+                    consumed = true;
+                    break;
+                }
+            }
+        }
+        if (!consumed) {
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+        }
     }
     return static_cast<int>(msg.wParam);
 #elif defined(__linux__)

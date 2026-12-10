@@ -8,10 +8,28 @@
 
 @interface QuantraScriptHandler : NSObject <WKScriptMessageHandler>
 @property (nonatomic, assign) std::function<void(const std::string&)>* messageHandler;
+@property (nonatomic, assign) const quantra::OriginPolicy* originPolicy;
 @end
 
 @implementation QuantraScriptHandler
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    // Origin allowlist — same policy as WebView2's Source check. Available on
+    // macOS 14+ via message.frameInfo.securityOrigin.
+    if (self.originPolicy && [message.frameInfo respondsToSelector:@selector(securityOrigin)]) {
+        WKSecurityOrigin* origin = message.frameInfo.securityOrigin;
+        if (origin) {
+            std::string src = std::string(origin.protocol.UTF8String) + "://" + origin.host.UTF8String;
+            if (origin.port != 0 &&
+                !([origin.protocol isEqualToString:@"http"] && origin.port == 80) &&
+                !([origin.protocol isEqualToString:@"https"] && origin.port == 443)) {
+                src += ":" + std::to_string(origin.port);
+            }
+            if (!self.originPolicy->is_allowed(src)) {
+                quantra::log().warn("Blocked IPC message from disallowed origin: " + src);
+                return;
+            }
+        }
+    }
     if (self.messageHandler && [message.body isKindOfClass:[NSString class]]) {
         NSString* body = (NSString*)message.body;
         (*self.messageHandler)([body UTF8String]);
@@ -48,7 +66,10 @@
     NSString* rel = url.path.length > 1 ? [url.path substringFromIndex:1] : @"index.html";
     std::filesystem::path file = std::filesystem::path(self.distFolder) / rel.UTF8String;
     if (!std::filesystem::exists(file) || std::filesystem::is_directory(file)) {
-        file = std::filesystem::path(self.distFolder) / "index.html"; // SPA fallback
+        // SPA fallback ONLY for extensionless routes — assets must 404.
+        if (file.extension().empty()) {
+            file = std::filesystem::path(self.distFolder) / "index.html";
+        }
     }
 
     NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:file.c_str()]];
@@ -77,6 +98,12 @@ WKWebViewImpl::WKWebViewImpl(void* ns_window) : ns_window_(ns_window) {}
 WKWebViewImpl::~WKWebViewImpl() = default;
 
 bool WKWebViewImpl::initialize(const WindowOptions& options, const std::string& preload_script) {
+    origin_policy_.add("app://" + options.custom_scheme_host);
+    origin_policy_.add("https://" + options.custom_scheme_host);
+    if (!options.dev_url.empty()) origin_policy_.add(OriginPolicy::origin_of(options.dev_url));
+    if (!options.url.empty()) origin_policy_.add(OriginPolicy::origin_of(options.url));
+    for (const auto& o : options.allowed_origins) origin_policy_.add(o);
+
     NSWindow* win = (__bridge NSWindow*)ns_window_;
     WKWebViewConfiguration* config = [[WKWebViewConfiguration alloc] init];
     WKUserContentController* ucc = [[WKUserContentController alloc] init];
@@ -91,6 +118,7 @@ bool WKWebViewImpl::initialize(const WindowOptions& options, const std::string& 
 
     QuantraScriptHandler* handler = [[QuantraScriptHandler alloc] init];
     handler.messageHandler = &message_handler_;
+    handler.originPolicy = &origin_policy_;
     [ucc addScriptMessageHandler:handler name:@"quantra"];
     config.userContentController = ucc;
 

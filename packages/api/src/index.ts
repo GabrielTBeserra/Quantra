@@ -1,9 +1,16 @@
 export type UnlistenFn = () => void;
 
+export interface InvokeOptions {
+    /** Per-call timeout in ms (default 30000). */
+    timeout?: number;
+    /** Abort an in-flight invoke — sends a cancel message to the backend. */
+    signal?: AbortSignal;
+}
+
 export interface QuantraBridge {
     protocolVersion?: number;
-    invoke<T = any>(cmd: string, payload?: any, opts?: { timeout?: number }): Promise<T>;
-    emit(event: string, payload?: any): void;
+    invoke<T = any>(cmd: string, payload?: any, opts?: InvokeOptions): Promise<T>;
+    emit(event: string, payload?: any, target?: number): void;
     listen<T = any>(event: string, callback: (payload: T) => void): UnlistenFn;
 }
 
@@ -73,8 +80,10 @@ function getBridge(): Promise<QuantraBridge> {
  * @param cmd Command name (e.g. "greet" from app.handle, or "quantra:*" builtins)
  * @param payload Arguments passed to the handler as JSON
  * @param opts.timeout Per-call timeout in ms (default 30000)
+ * @param opts.signal AbortSignal — aborting sends a cancel to the backend
+ *   (cancellable handlers observe it via std::stop_token).
  */
-export async function invoke<T = any>(cmd: string, payload: any = {}, opts?: { timeout?: number }): Promise<T> {
+export async function invoke<T = any>(cmd: string, payload: any = {}, opts?: InvokeOptions): Promise<T> {
     const bridge = await getBridge();
     return bridge.invoke<T>(cmd, payload, opts);
 }
@@ -85,10 +94,17 @@ export async function emit(event: string, payload: any = {}): Promise<void> {
     bridge.emit(event, payload);
 }
 
+/** Emit an event that is delivered ONLY to the window with the given id. */
+export async function emitTo(windowId: number, event: string, payload: any = {}): Promise<void> {
+    const bridge = await getBridge();
+    bridge.emit(event, payload, windowId);
+}
+
 /**
  * Listen to events emitted by the C++ backend or the frontend.
- * Events: "window:resize|move|focus|blur|closed", "tray:click|doubleclick|rightclick",
- * "menu:selected", plus anything emitted via app.emit()/emit().
+ * Events: "window:resize|move|focus|blur|closed|navigation|deep_link|tray:menu",
+ * "tray:click|doubleclick|rightclick", "menu:selected",
+ * plus anything emitted via app.emit()/emit().
  */
 export async function listen<T = any>(
     event: string,
@@ -113,12 +129,18 @@ export const appWindow = {
     setSize: (width: number, height: number) => invoke('quantra:window_set_size', { width, height }),
     setFullscreen: (fullscreen = true) => invoke('quantra:window_set_fullscreen', { fullscreen }),
     setZoom: (factor: number) => invoke('quantra:window_set_zoom', { factor }),
+    setPosition: (x: number, y: number) => invoke('quantra:window_set_position', { x, y }),
+    setAlwaysOnTop: (flag = true) => invoke('quantra:window_set_always_on_top', { flag }),
+    setSkipTaskbar: (flag = true) => invoke('quantra:window_set_skip_taskbar', { flag }),
+    setResizable: (flag = true) => invoke('quantra:window_set_resizable', { flag }),
+    /** Click-through window — pointer events pass to windows below (Windows). */
+    setIgnoreCursorEvents: (flag = true) => invoke('quantra:window_set_ignore_cursor', { flag }),
     getPosition: () => invoke<{ x: number; y: number }>('quantra:window_get_position'),
     getSize: () => invoke<{ width: number; height: number }>('quantra:window_get_size'),
     getState: () => invoke<{ maximized: boolean; minimized: boolean; closed: boolean }>('quantra:window_get_state'),
-    /** Create a new application window (multi-window support). */
+    /** Create a new application window; resolves to the new window's id. */
     create: (options: { title?: string; width?: number; height?: number; url?: string; frameless?: boolean } = {}) =>
-        invoke('quantra:window_create', options),
+        invoke<{ id: number }>('quantra:window_create', options).then(r => r.id),
     /** Evaluate JS in the webview and return the result. */
     eval: <T = any>(script: string) => invoke<T>('quantra:eval', { script }),
 };
@@ -128,7 +150,15 @@ export const appWindow = {
 export const app = {
     quit: (code = 0) => invoke('quantra:app_quit', { code }),
     version: () => invoke<{ version: string; protocolVersion: number }>('quantra:app_version'),
+    /** The deep-link URL the app was launched with ("" if none). Requires
+     *  "protocols" + "singleInstance" in quantra.config.json. */
+    launchUrl: () => invoke<{ url: string }>('quantra:app_launch_url').then(r => r.url),
 };
+
+/** Fires when the OS delivers a deep link (myapp://...) to the running instance. */
+export function onDeepLink(callback: (url: string) => void): Promise<UnlistenFn> {
+    return listen<{ url: string }>('window:deep_link', (e) => callback(e.url));
+}
 
 // ---------------- os ----------------
 
@@ -184,6 +214,10 @@ export const fs = {
         invoke<{ entries: { name: string; path: string; isDir: boolean; size: number }[] }>('quantra:fs_readdir', { path }).then(r => r.entries),
     mkdir: (path: string) => invoke('quantra:fs_mkdir', { path }),
     remove: (path: string) => invoke('quantra:fs_remove', { path }),
+    rename: (from: string, to: string) => invoke('quantra:fs_rename', { from, to }),
+    copy: (from: string, to: string) => invoke('quantra:fs_copy', { from, to }),
+    /** Create a unique temp directory; resolves to its absolute path. */
+    tempdir: (prefix = 'quantra') => invoke<{ path: string }>('quantra:fs_tempdir', { prefix }).then(r => r.path),
     exists: (path: string) => invoke<{ exists: boolean }>('quantra:fs_exists', { path }).then(r => r.exists),
     stat: (path: string) => invoke<{ isDir: boolean; size: number }>('quantra:fs_stat', { path }),
 };
@@ -216,4 +250,29 @@ export const menu = {
     /** Show a context menu; resolves to the clicked item id or {cancelled:true}. */
     showContext: (items: MenuItem[], pos?: { x: number; y: number }) =>
         invoke<{ id: string; cancelled: boolean }>('quantra:context_menu', { items, ...(pos ?? {}) }),
+};
+
+// ---------------- http ----------------
+
+export interface HttpRequestOptions {
+    method?: string;                                   // default "GET"
+    headers?: Record<string, string>;
+    /** string or base64 body — set bodyIsBase64 for binary payloads. */
+    body?: string;
+    bodyIsBase64?: boolean;
+    timeoutMs?: number;                                // default 30000
+}
+
+export interface HttpResponse {
+    status: number;
+    headers: Record<string, string>;
+    /** Response body — text, or base64 when binary:true was requested. */
+    body: string;
+}
+
+export const http = {
+    /** Native HTTP request (WinHTTP on Windows) — bypasses webview CORS.
+     *  Set binary:true to receive the body as base64. */
+    request: (url: string, opts: HttpRequestOptions & { binary?: boolean } = {}) =>
+        invoke<HttpResponse>('quantra:http_request', { url, ...opts }),
 };

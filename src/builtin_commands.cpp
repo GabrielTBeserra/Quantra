@@ -15,7 +15,7 @@ namespace {
 
 std::shared_ptr<IWindow> require_window(App& app, std::shared_ptr<IWebView> webview) {
     auto w = app.find_window(webview.get());
-    if (!w) throw std::runtime_error("No window associated with this webview");
+    if (!w) throw IpcError("NO_WINDOW", "No window associated with this webview");
     return w;
 }
 
@@ -46,6 +46,22 @@ std::optional<std::filesystem::path> resolve_fs_path(const std::string& spec, co
         }
     }
     return std::nullopt;
+}
+
+bool is_valid_utf8(const std::string& s) {
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(s.data());
+    size_t n = s.size(), i = 0;
+    while (i < n) {
+        unsigned char c = p[i];
+        if (c < 0x80) { i++; continue; }
+        int len = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 0;
+        if (len == 0 || i + len > n) return false;
+        for (int j = 1; j < len; j++) {
+            if ((p[i + j] & 0xC0) != 0x80) return false;
+        }
+        i += len;
+    }
+    return true;
 }
 
 std::string b64_encode(const std::string& in) {
@@ -92,6 +108,8 @@ void* window_handle(App& app, std::shared_ptr<IWebView> webview) {
     return w ? w->get_native_handle() : nullptr;
 }
 
+void deny() { throw IpcError("PERMISSION_DENIED", "fs access denied — path not in fsAllowlist"); }
+
 } // namespace
 
 void register_builtin_commands(App& app) {
@@ -124,12 +142,32 @@ void register_builtin_commands(App& app) {
         w->set_size(a.value("width", 800), a.value("height", 600));
         return true;
     });
+    window_cmd("quantra:window_set_position", [](auto w, const json& a) -> json {
+        w->set_position(a.value("x", 0), a.value("y", 0));
+        return true;
+    });
     window_cmd("quantra:window_set_fullscreen", [](auto w, const json& a) -> json {
         w->set_fullscreen(a.value("fullscreen", true));
         return true;
     });
     window_cmd("quantra:window_set_zoom", [](auto w, const json& a) -> json {
         w->set_zoom(a.value("factor", 1.0));
+        return true;
+    });
+    window_cmd("quantra:window_set_always_on_top", [](auto w, const json& a) -> json {
+        w->set_always_on_top(a.value("flag", true));
+        return true;
+    });
+    window_cmd("quantra:window_set_skip_taskbar", [](auto w, const json& a) -> json {
+        w->set_skip_taskbar(a.value("flag", true));
+        return true;
+    });
+    window_cmd("quantra:window_set_resizable", [](auto w, const json& a) -> json {
+        w->set_resizable(a.value("flag", true));
+        return true;
+    });
+    window_cmd("quantra:window_set_ignore_cursor", [](auto w, const json& a) -> json {
+        w->set_ignore_cursor_events(a.value("flag", true));
         return true;
     });
     window_cmd("quantra:window_get_state", [](auto w, const json&) -> json {
@@ -141,6 +179,7 @@ void register_builtin_commands(App& app) {
     });
     window_cmd("quantra:tray_set", [](auto w, const json& a) -> json {
         w->set_tray(a.value("icon", ""), a.value("tooltip", ""));
+        if (a.contains("menu")) w->set_tray_menu(a["menu"]);
         return true;
     });
     window_cmd("quantra:tray_remove", [](auto w, const json&) -> json { w->remove_tray(); return true; });
@@ -163,19 +202,34 @@ void register_builtin_commands(App& app) {
 
     // ---------- multi-window ----------
 
-    app.ipc().register_internal_handler("quantra:window_create", [&app](const json& args, std::shared_ptr<IWebView>) -> json {
-        WindowOptions opts = app.last_window_options();
-        if (args.contains("title")) opts.title = args["title"].get<std::string>();
-        if (args.contains("width")) opts.width = args["width"].get<int>();
-        if (args.contains("height")) opts.height = args["height"].get<int>();
-        if (args.contains("url")) { opts.url = args["url"].get<std::string>(); opts.dist_path.clear(); opts.dev_url.clear(); }
-        if (args.contains("frameless")) opts.frameless = args["frameless"].get<bool>();
-        opts.fullscreen = false;
-        opts.single_instance = false;
-        auto w = app.create_window(opts);
-        if (!w) return {{"ok", false}};
-        return {{"ok", true}};
-    });
+    // Window creation is marshalled to the UI thread — WebView2 init runs a
+    // nested modal loop, and running it inside WebMessageReceived would
+    // re-enter every queued IPC message.
+    app.ipc().register_internal_async_handler("quantra:window_create",
+        [&app](const json& args, std::shared_ptr<IWebView>,
+               InvokeResolveCallback resolve, InternalRejectCallback reject) {
+            app.run_on_ui_thread([&app, args, resolve, reject]() {
+                try {
+                    WindowOptions opts = app.last_window_options();
+                    if (args.contains("title")) opts.title = args["title"].get<std::string>();
+                    if (args.contains("width")) opts.width = args["width"].get<int>();
+                    if (args.contains("height")) opts.height = args["height"].get<int>();
+                    if (args.contains("url")) { opts.url = args["url"].get<std::string>(); opts.dist_path.clear(); opts.dev_url.clear(); }
+                    if (args.contains("frameless")) opts.frameless = args["frameless"].get<bool>();
+                    opts.fullscreen = false;
+                    opts.single_instance = false;
+                    uint64_t id = 0;
+                    auto w = app.create_window(opts, &id);
+                    if (!w) {
+                        reject("CREATE_FAILED", "Window creation failed");
+                        return;
+                    }
+                    resolve({{"ok", true}, {"id", id}});
+                } catch (const std::exception& e) {
+                    reject("HANDLER_ERROR", e.what());
+                }
+            });
+        });
 
     // ---------- app ----------
 
@@ -189,6 +243,10 @@ void register_builtin_commands(App& app) {
             {"version", QUANTRA_VERSION},
             {"protocolVersion", QUANTRA_IPC_PROTOCOL_VERSION}
         };
+    });
+
+    app.ipc().register_internal_handler("quantra:app_launch_url", [&app](const json&, std::shared_ptr<IWebView>) -> json {
+        return {{"url", app.launch_url()}};
     });
 
     // ---------- system ----------
@@ -209,15 +267,26 @@ void register_builtin_commands(App& app) {
         return true;
     });
 
-    app.ipc().register_internal_handler("quantra:clipboard_read", [](const json&, std::shared_ptr<IWebView>) -> json {
-        return {{"text", platform::clipboard_read_text()}};
+    app.ipc().register_internal_handler("quantra:clipboard_read", [&app](const json&, std::shared_ptr<IWebView> wv) -> json {
+        return {{"text", platform::clipboard_read_text(window_handle(app, wv))}};
     });
 
-    app.ipc().register_internal_handler("quantra:clipboard_write", [](const json& args, std::shared_ptr<IWebView>) -> json {
+    app.ipc().register_internal_handler("quantra:clipboard_write", [&app](const json& args, std::shared_ptr<IWebView> wv) -> json {
         std::string e;
-        if (!platform::clipboard_write_text(args.value("text", ""), e)) err(e);
+        if (!platform::clipboard_write_text(args.value("text", ""), e, window_handle(app, wv))) err(e);
         return true;
     });
+
+    // ---------- http (native client — no web CORS) ----------
+
+    app.ipc().register_internal_async_handler("quantra:http_request",
+        [&app](const json& args, std::shared_ptr<IWebView>,
+               InvokeResolveCallback resolve, InternalRejectCallback reject) {
+            app.pool().enqueue([args, resolve, reject]() {
+                platform::http_request(args, resolve,
+                    [reject](const std::string& e) { reject("HTTP_ERROR", e); });
+            });
+        });
 
     // ---------- dialogs ----------
 
@@ -231,31 +300,55 @@ void register_builtin_commands(App& app) {
         return platform::dialog_pick_folder(window_handle(app, wv), args);
     });
 
-    // ---------- fs (allowlist-gated) ----------
+    // ---------- fs (allowlist-gated, offloaded to the thread pool) ----------
 
     auto fs_opts = [&app](std::shared_ptr<IWebView> wv) { return app.options_for(wv.get()); };
 
-    app.ipc().register_internal_handler("quantra:fs_read", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    // fs commands do real I/O — run them on the pool so a big file or huge
+    // directory never stalls the UI thread.
+    auto fs_cmd = [&app, fs_opts](const char* name, std::function<json(const json&, const WindowOptions&)> fn) {
+        app.ipc().register_internal_async_handler(name,
+            [&app, fs_opts, fn](const json& args, std::shared_ptr<IWebView> wv,
+                                InvokeResolveCallback resolve, InternalRejectCallback reject) {
+                WindowOptions opts = fs_opts(wv);
+                app.pool().enqueue([args, opts, fn, resolve, reject]() {
+                    try {
+                        resolve(fn(args, opts));
+                    } catch (const IpcError& e) {
+                        reject(e.code, e.message);
+                    } catch (const std::exception& e) {
+                        reject("HANDLER_ERROR", e.what());
+                    }
+                });
+            });
+    };
+
+    fs_cmd("quantra:fs_read", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         std::ifstream f(*p, std::ios::binary);
         if (!f) err("Cannot open file: " + p->string());
         std::ostringstream ss; ss << f.rdbuf();
-        return {{"content", ss.str()}};
+        std::string content = ss.str();
+        if (!is_valid_utf8(content)) {
+            throw IpcError("INVALID_UTF8",
+                "File is not valid UTF-8 — use fs.readBinaryFile() instead: " + p->string());
+        }
+        return {{"content", content}};
     });
 
-    app.ipc().register_internal_handler("quantra:fs_read_binary", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_read_binary", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         std::ifstream f(*p, std::ios::binary);
         if (!f) err("Cannot open file: " + p->string());
         std::ostringstream ss; ss << f.rdbuf();
         return {{"base64", b64_encode(ss.str())}};
     });
 
-    app.ipc().register_internal_handler("quantra:fs_write", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_write", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         auto mode = std::ios::binary | (args.value("append", false) ? std::ios::app : std::ios::trunc);
         std::ofstream f(*p, mode);
         if (!f) err("Cannot write file: " + p->string());
@@ -263,18 +356,18 @@ void register_builtin_commands(App& app) {
         return true;
     });
 
-    app.ipc().register_internal_handler("quantra:fs_write_binary", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_write_binary", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         std::ofstream f(*p, std::ios::binary | std::ios::trunc);
         if (!f) err("Cannot write file: " + p->string());
         f << b64_decode(args.value("base64", ""));
         return true;
     });
 
-    app.ipc().register_internal_handler("quantra:fs_readdir", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_readdir", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         json entries = json::array();
         for (const auto& e : std::filesystem::directory_iterator(*p)) {
             entries.push_back({
@@ -287,31 +380,31 @@ void register_builtin_commands(App& app) {
         return {{"entries", entries}};
     });
 
-    app.ipc().register_internal_handler("quantra:fs_mkdir", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_mkdir", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         std::filesystem::create_directories(*p);
         return true;
     });
 
-    app.ipc().register_internal_handler("quantra:fs_remove", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_remove", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         std::error_code ec;
         std::filesystem::remove_all(*p, ec);
         if (ec) err(ec.message());
         return true;
     });
 
-    app.ipc().register_internal_handler("quantra:fs_exists", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
+    fs_cmd("quantra:fs_exists", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
         if (!p) return {{"exists", false}};
         return {{"exists", std::filesystem::exists(*p)}};
     });
 
-    app.ipc().register_internal_handler("quantra:fs_stat", [fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
-        auto p = resolve_fs_path(args.value("path", ""), fs_opts(wv));
-        if (!p) err("fs access denied — path not in fsAllowlist");
+    fs_cmd("quantra:fs_stat", [](const json& args, const WindowOptions& opts) -> json {
+        auto p = resolve_fs_path(args.value("path", ""), opts);
+        if (!p) deny();
         if (!std::filesystem::exists(*p)) err("Path does not exist: " + p->string());
         return {
             {"isDir", std::filesystem::is_directory(*p)},
@@ -319,10 +412,50 @@ void register_builtin_commands(App& app) {
         };
     });
 
+    fs_cmd("quantra:fs_rename", [](const json& args, const WindowOptions& opts) -> json {
+        auto from = resolve_fs_path(args.value("from", ""), opts);
+        auto to = resolve_fs_path(args.value("to", ""), opts);
+        if (!from || !to) deny();
+        std::error_code ec;
+        std::filesystem::rename(*from, *to, ec);
+        if (ec) err("rename failed: " + ec.message());
+        return true;
+    });
+
+    fs_cmd("quantra:fs_copy", [](const json& args, const WindowOptions& opts) -> json {
+        auto from = resolve_fs_path(args.value("from", ""), opts);
+        auto to = resolve_fs_path(args.value("to", ""), opts);
+        if (!from || !to) deny();
+        std::error_code ec;
+        if (std::filesystem::is_directory(*from)) {
+            std::filesystem::copy(*from, *to,
+                std::filesystem::copy_options::recursive |
+                (args.value("overwrite", false) ? std::filesystem::copy_options::overwrite_existing
+                                               : std::filesystem::copy_options::none), ec);
+        } else {
+            std::filesystem::copy_file(*from, *to,
+                args.value("overwrite", false) ? std::filesystem::copy_options::overwrite_existing
+                                               : std::filesystem::copy_options::none, ec);
+        }
+        if (ec) err("copy failed: " + ec.message());
+        return true;
+    });
+
+    fs_cmd("quantra:fs_tempdir", [](const json& args, const WindowOptions& opts) -> json {
+        auto root = resolve_fs_path(args.value("path", "$TEMP"), opts);
+        if (!root) deny();
+        std::filesystem::path dir = *root / std::filesystem::path("quantra-" + std::to_string(
+            std::hash<std::string>{}(args.value("prefix", "tmp"))));
+        std::filesystem::create_directories(dir);
+        return {{"path", dir.string()}};
+    });
+
     // ---------- eval (async) ----------
 
+    // SECURITY NOTE: eval executes arbitrary JS in the page — equivalent to
+    // DevTools console access. Only callable from an allowlisted origin.
     app.ipc().register_internal_async_handler("quantra:eval", [](const json& args, std::shared_ptr<IWebView> wv,
-                                                          InvokeResolveCallback resolve, InvokeRejectCallback reject) {
+                                                          InvokeResolveCallback resolve, InternalRejectCallback /*reject*/) {
         wv->eval_js(args.value("script", ""), [resolve](const std::string& result) {
             json parsed = nullptr;
             try { parsed = json::parse(result); } catch (...) { parsed = result; }

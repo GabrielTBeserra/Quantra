@@ -46,6 +46,8 @@ if(WIN32)
         oleaut32
         shell32
         shlwapi
+        winhttp
+        dbghelp
     )
 elseif(APPLE)
     message(STATUS "Configuring for macOS (Cocoa + WKWebView)")
@@ -118,6 +120,20 @@ if(MSVC)
     target_compile_definitions(quantra_core PRIVATE _CRT_SECURE_NO_WARNINGS)
 elseif(UNIX OR APPLE)
     target_compile_options(quantra_core PRIVATE -Wall -Wextra)
+endif()
+
+# Sanitizers: -DQUANTRA_SANITIZE=address (MSVC supports address only;
+# GCC/Clang also accept "address,undefined")
+set(QUANTRA_SANITIZE "" CACHE STRING "Enable sanitizers: address | address,undefined")
+if(QUANTRA_SANITIZE)
+    if(MSVC)
+        target_compile_options(quantra_core PRIVATE /fsanitize=address)
+        target_link_options(quantra_core PUBLIC /fsanitize=address)
+    else()
+        target_compile_options(quantra_core PRIVATE -fsanitize=${QUANTRA_SANITIZE} -fno-omit-frame-pointer)
+        target_link_options(quantra_core PUBLIC -fsanitize=${QUANTRA_SANITIZE})
+    endif()
+    message(STATUS "Quantra sanitizers enabled: ${QUANTRA_SANITIZE}")
 endif()
 
 # On Windows, copy WebView2Loader.dll to target directories if building executables

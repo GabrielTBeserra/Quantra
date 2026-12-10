@@ -73,10 +73,14 @@ int main() {
         check(resp["status"] == "error" && resp["error"]["code"] == "PARSE_ERROR", "error has code PARSE_ERROR");
     }
 
-    // 4. JS-originated events relay back to webview
+    // 4. JS-originated events relay back to webview (target-aware: 0 = broadcast)
+    //    The relay simulates App::emit — bus emit + webview post — exactly once.
     wv->posted.clear();
-    ipc.set_event_relay([&ipc, wv](const std::string& ev, const json& p) {
-        ipc.emit_to_webview(ev, p, wv);
+    std::atomic<int> bus_fires{0};
+    bus.listen("ping", [&bus_fires](const json&) { bus_fires++; });
+    ipc.set_event_relay([&ipc, &bus, wv](const std::string& ev, const json& p, uint64_t target) {
+        bus.emit(ev, p);
+        if (target == 0) ipc.emit_to_webview(ev, p, wv);
     });
     ipc.handle_message(R"({"type":"event","event":"ping","payload":{"v":1}})", wv);
     check(!wv->posted.empty(), "event relayed back to webview");
@@ -85,13 +89,19 @@ int main() {
         check(resp["type"] == "event" && resp["event"] == "ping", "relayed event shape correct");
     }
 
-    // 5. event bus listeners fire + exceptions don't propagate
-    std::atomic<bool> fired{false};
-    bus.listen("ping", [&fired](const json&) { fired = true; });
+    // 5. event bus listeners fire exactly once per send (A1 regression) + exceptions don't propagate
     bus.listen("ping", [](const json&) { throw std::runtime_error("boom"); }); // must not kill emit
+    int before = bus_fires.load();
     ipc.handle_message(R"({"type":"event","event":"ping","payload":{}})", wv);
-    check(fired.load(), "native event listener fired");
+    check(bus_fires.load() - before == 1, "native event listener fired exactly once (no double-emit)");
     check(true, "throwing listener did not propagate");
+
+    // 5b. targeted events (target != 0) still hit the bus but not broadcast webviews
+    wv->posted.clear();
+    before = bus_fires.load();
+    ipc.handle_message(R"({"type":"event","event":"ping","target":42,"payload":{}})", wv);
+    check(bus_fires.load() - before == 1, "targeted event still fired native listener");
+    check(wv->posted.empty(), "targeted event not broadcast to webview");
 
     // 6. async handler resolve + double-resolve guard
     wv->posted.clear();

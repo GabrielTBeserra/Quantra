@@ -3,6 +3,7 @@
 #ifdef __linux__
 
 #include <quantra/webview.hpp>
+#include <quantra/security.hpp>
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 #include <string>
@@ -32,6 +33,8 @@ public:
     // used by the C callbacks below
     std::function<void(const std::string&)>& message_handler() { return message_handler_; }
     const std::string& dist_folder() const { return dist_folder_; }
+    const OriginPolicy& origin_policy() const { return origin_policy_; }
+    WebKitWebView* raw_view() const { return webview_; }
 
 private:
     GtkWidget* parent_window_ = nullptr;
@@ -40,6 +43,7 @@ private:
     WebKitWebContext* web_context_ = nullptr;
     std::string dist_folder_;
     std::string scheme_host_;
+    OriginPolicy origin_policy_;
     std::function<void(const std::string&)> message_handler_;
 };
 
