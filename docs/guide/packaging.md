@@ -1,6 +1,6 @@
 # Packaging & Distribution
 
-Velox provides built-in tools to package standalone distributables with a single command, inspired by **Electron Forge** and **Tauri Bundler**.
+Quantra provides built-in tools to package standalone distributables with a single command, inspired by **Electron Forge** and **Tauri Bundler**.
 
 ---
 
@@ -11,7 +11,7 @@ To build and package your application for the current operating system:
 ```bash
 npm run package
 # or
-npx velox package
+npx quantra package
 ```
 
 ### What the packaging step does:
@@ -27,7 +27,7 @@ npx velox package
 
 ## Automated GitHub Releases via CI/CD
 
-Each project generated with `create-velox` includes `.github/workflows/release.yml`.
+Each project generated with `create-quantra` includes `.github/workflows/release.yml`.
 
 ### Setting up automated releases:
 1. Push your repository to GitHub.

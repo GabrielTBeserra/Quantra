@@ -2,11 +2,11 @@
 
 #ifdef __linux__
 
-#include <cppwebrender/window.hpp>
+#include <quantra/window.hpp>
 #include "webkit_impl.hpp"
 #include <gtk/gtk.h>
 
-namespace cppwebrender {
+namespace quantra {
 
 class GtkWindowImpl : public IWindow {
 public:
@@ -29,6 +29,6 @@ private:
     bool is_closed_ = false;
 };
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __linux__

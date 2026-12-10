@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { invoke, listen } from 'velox-api';
+import { invoke, listen } from 'quantra-api';
 
 export default function App() {
   const [name, setName] = useState('Developer');
@@ -66,7 +66,7 @@ export default function App() {
           <span className="badge vite">React + Vite</span>
           <span className="badge tauri">System WebView</span>
         </div>
-        <h1>CppWebRender</h1>
+        <h1>Quantra</h1>
         <p className="tagline">High-performance native C++20 backend with React 18 frontend</p>
       </header>
 

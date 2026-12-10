@@ -40,7 +40,7 @@ if(NOT TARGET Microsoft::WebView2)
         WEBVIEW2_LIB "${WEBVIEW2_LIB}"
         WEBVIEW2_DLL "${WEBVIEW2_DLL}"
     )
-    set_property(GLOBAL PROPERTY CPPWEBRENDER_WEBVIEW2_DLL "${WEBVIEW2_DLL}")
+    set_property(GLOBAL PROPERTY QUANTRA_WEBVIEW2_DLL "${WEBVIEW2_DLL}")
 
     message(STATUS "WebView2 SDK configured successfully for arch: ${WEBVIEW2_ARCH}")
 endif()

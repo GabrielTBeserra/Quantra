@@ -1,6 +1,6 @@
 # Architecture & Internals
 
-Velox is designed from first principles to solve the bloat and memory consumption issues inherent to traditional web-based desktop application frameworks.
+Quantra is designed from first principles to solve the bloat and memory consumption issues inherent to traditional web-based desktop application frameworks.
 
 ---
 
@@ -12,8 +12,8 @@ Velox is designed from first principles to solve the bloat and memory consumptio
 │             (Vite, React, Vue, TypeScript)              │
 └───────────────────────────┬─────────────────────────────┘
                             │
-               window.__velox__.invoke()
-               window.__velox__.listen()
+               window.__quantra__.invoke()
+               window.__quantra__.listen()
                             │
 ┌───────────────────────────▼─────────────────────────────┐
 │                   System WebView                        │
@@ -23,7 +23,7 @@ Velox is designed from first principles to solve the bloat and memory consumptio
                   Native WebMessage IPC
                             │
 ┌───────────────────────────▼─────────────────────────────┐
-│                 Velox C++20 Core                        │
+│                 Quantra C++20 Core                        │
 │  ┌───────────────────────┐   ┌────────────────────────┐ │
 │  │     IPCDispatcher     │   │   EventBus (Pub/Sub)   │ │
 │  └───────────┬───────────┘   └────────────────────────┘ │
@@ -38,7 +38,7 @@ Velox is designed from first principles to solve the bloat and memory consumptio
 
 ## 1. System WebView Engine
 
-Unlike Electron, which ships a private copy of the Chromium browser (~120 MB), Velox utilizes the operating system's built-in modern webview:
+Unlike Electron, which ships a private copy of the Chromium browser (~120 MB), Quantra utilizes the operating system's built-in modern webview:
 
 - **Windows 10 & 11**: **Microsoft Edge WebView2** (`ICoreWebView2`). Evergreen and updated automatically by Windows Update.
 - **Linux**: **WebKitGTK** (`WebKitWebView`), standard across modern Linux desktop distributions (Ubuntu, Fedora, Arch).
@@ -53,20 +53,20 @@ Unlike Electron, which ships a private copy of the Chromium browser (~120 MB), V
 
 ## 2. Multi-Threaded Asynchronous IPC
 
-Velox features a non-blocking IPC architecture:
+Quantra features a non-blocking IPC architecture:
 
 1. **Synchronous RPC (`app.handle`)**:
    For quick queries (reading a configuration, checking system state, getting a timestamp), the command is processed immediately and the Promise resolves without delay.
 
 2. **Asynchronous Tasks (`app.handle_async`)**:
-   Long-running tasks (file I/O, database queries, cryptography, image processing, complex computations) are automatically dispatched to Velox's internal **ThreadPool**.
+   Long-running tasks (file I/O, database queries, cryptography, image processing, complex computations) are automatically dispatched to Quantra's internal **ThreadPool**.
    The C++ UI event loop is never blocked, keeping animations and user interactions butter-smooth at 60/120 FPS.
 
 ---
 
 ## 3. Virtual Host Asset Resolution
 
-In production mode, Velox maps your compiled `dist/` directory to a local secure origin:
+In production mode, Quantra maps your compiled `dist/` directory to a local secure origin:
 
 - On Windows: `ICoreWebView2_3::SetVirtualHostNameToFolderMapping("app.localhost", dist_path, ...)`
 - Standard URL: `https://app.localhost/index.html`

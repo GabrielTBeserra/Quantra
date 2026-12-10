@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
-import { invoke, listen } from 'velox-api';
+import { invoke, listen } from 'quantra-api';
 
 const name = ref('Developer');
 const greetResult = ref('Awaiting command invocation...');
@@ -69,7 +69,7 @@ async function handleTriggerEvent() {
         <span class="badge vite">Vue 3 + Vite</span>
         <span class="badge tauri">System WebView</span>
       </div>
-      <h1>CppWebRender</h1>
+      <h1>Quantra</h1>
       <p class="tagline">High-performance native C++20 backend with Vue 3 frontend</p>
     </header>
 

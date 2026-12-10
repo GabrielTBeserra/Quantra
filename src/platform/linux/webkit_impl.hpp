@@ -2,13 +2,13 @@
 
 #ifdef __linux__
 
-#include <cppwebrender/webview.hpp>
+#include <quantra/webview.hpp>
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 #include <string>
 #include <functional>
 
-namespace cppwebrender {
+namespace quantra {
 
 class WebKitImpl : public IWebView {
 public:
@@ -33,6 +33,6 @@ private:
     std::function<void(const std::string&)> message_handler_;
 };
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __linux__

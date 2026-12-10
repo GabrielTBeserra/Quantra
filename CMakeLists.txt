@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(CppWebRender VERSION 0.1.0 LANGUAGES CXX)
+project(Quantra VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -75,16 +75,14 @@ elseif(UNIX)
 endif()
 
 # Core static library
-add_library(velox_core STATIC
+add_library(quantra_core STATIC
     src/app.cpp
     src/ipc.cpp
     src/thread_pool.cpp
     ${PLATFORM_SOURCES}
 )
 
-add_library(cppwebrender_core ALIAS velox_core)
-
-target_include_directories(velox_core
+target_include_directories(quantra_core
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
@@ -93,11 +91,11 @@ target_include_directories(velox_core
 )
 
 if(UNIX AND NOT APPLE)
-    target_include_directories(velox_core PRIVATE ${GTK3_INCLUDE_DIRS} ${WEBKIT_INCLUDE_DIRS})
-    target_compile_options(velox_core PRIVATE ${GTK3_CFLAGS_OTHER} ${WEBKIT_CFLAGS_OTHER})
+    target_include_directories(quantra_core PRIVATE ${GTK3_INCLUDE_DIRS} ${WEBKIT_INCLUDE_DIRS})
+    target_compile_options(quantra_core PRIVATE ${GTK3_CFLAGS_OTHER} ${WEBKIT_CFLAGS_OTHER})
 endif()
 
-target_link_libraries(velox_core
+target_link_libraries(quantra_core
     PUBLIC
         nlohmann_json::nlohmann_json
     PRIVATE
@@ -106,8 +104,8 @@ target_link_libraries(velox_core
 
 # On Windows, copy WebView2Loader.dll to target directories if building executables
 if(WIN32)
-    function(velox_copy_webview2_dll TARGET_NAME)
-        get_property(wv2_dll GLOBAL PROPERTY CPPWEBRENDER_WEBVIEW2_DLL)
+    function(quantra_copy_webview2_dll TARGET_NAME)
+        get_property(wv2_dll GLOBAL PROPERTY QUANTRA_WEBVIEW2_DLL)
         if(NOT wv2_dll AND TARGET Microsoft::WebView2)
             get_target_property(wv2_dll Microsoft::WebView2 WEBVIEW2_DLL)
         endif()
@@ -119,12 +117,9 @@ if(WIN32)
         )
     endfunction()
 
-    function(cppwebrender_copy_webview2_dll TARGET_NAME)
-        velox_copy_webview2_dll(${TARGET_NAME})
-    endfunction()
 endif()
 
-option(BUILD_EXAMPLES "Build CppWebRender examples" ON)
+option(BUILD_EXAMPLES "Build Quantra examples" ON)
 if(BUILD_EXAMPLES)
     add_subdirectory(examples/hello_world)
 endif()

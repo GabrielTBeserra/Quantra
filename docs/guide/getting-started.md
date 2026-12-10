@@ -1,6 +1,6 @@
-# Getting Started with Velox
+# Getting Started with Quantra
 
-Learn how to scaffold, develop, and build your first Velox desktop application from scratch in under two minutes.
+Learn how to scaffold, develop, and build your first Quantra desktop application from scratch in under two minutes.
 
 ---
 
@@ -19,16 +19,16 @@ Before starting, ensure you have the following installed on your machine:
 
 ## 1. Create a New Project
 
-Use the `create-velox` scaffolding tool:
+Use the `create-quantra` scaffolding tool:
 
 ```bash
 # Interactive template selector
-npm create velox my-app
+npm create quantra my-app
 
 # Or specify a framework template directly:
-npx create-velox my-app --template react-ts
-npx create-velox my-app --template vue-ts
-npx create-velox my-app --template vanilla-ts
+npx create-quantra my-app --template react-ts
+npx create-quantra my-app --template vue-ts
+npx create-quantra my-app --template vanilla-ts
 ```
 
 ---

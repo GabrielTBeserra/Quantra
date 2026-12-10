@@ -3,7 +3,7 @@
 #import <Cocoa/Cocoa.h>
 #include "cocoa_window.h"
 
-namespace cppwebrender {
+namespace quantra {
 
 CocoaWindowImpl::CocoaWindowImpl(const WindowOptions& options, const std::string& preload_script) {
     [NSApplication sharedApplication];
@@ -87,6 +87,6 @@ std::shared_ptr<IWebView> CocoaWindowImpl::get_webview() {
     return webview_;
 }
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __APPLE__

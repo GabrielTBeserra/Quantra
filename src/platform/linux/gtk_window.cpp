@@ -2,7 +2,7 @@
 
 #include "gtk_window.hpp"
 
-namespace cppwebrender {
+namespace quantra {
 
 static gboolean on_delete_event(GtkWidget*, GdkEvent*, gpointer user_data) {
     return FALSE;
@@ -82,6 +82,6 @@ std::shared_ptr<IWebView> GtkWindowImpl::get_webview() {
     return webview_;
 }
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __linux__

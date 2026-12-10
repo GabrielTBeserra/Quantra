@@ -4,11 +4,11 @@ add_executable(hello_world
 
 target_link_libraries(hello_world
     PRIVATE
-        velox_core
+        quantra_core
 )
 
 if(WIN32)
-    velox_copy_webview2_dll(hello_world)
+    quantra_copy_webview2_dll(hello_world)
 endif()
 
 # Copy ui directory next to executable for seamless standalone execution

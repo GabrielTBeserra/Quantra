@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 
-#include <velox/webview.hpp>
+#include <quantra/webview.hpp>
 #include <windows.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -10,7 +10,7 @@
 #include <functional>
 #include <memory>
 
-namespace velox {
+namespace quantra {
 
 class WebView2Impl : public IWebView, public std::enable_shared_from_this<WebView2Impl> {
 public:
@@ -38,6 +38,6 @@ private:
     std::string pending_url_;
 };
 
-} // namespace velox
+} // namespace quantra
 
 #endif // _WIN32

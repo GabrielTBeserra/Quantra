@@ -1,14 +1,14 @@
-#include <velox/app.hpp>
+#include <quantra/app.hpp>
 #include <iostream>
 #include <chrono>
 #include <vector>
 #include <cmath>
 
 int main(int argc, char* argv[]) {
-    velox::App app;
+    quantra::App app;
 
     // 1. Synchronous command
-    app.handle("greet", [](const velox::json& args) -> velox::json {
+    app.handle("greet", [](const quantra::json& args) -> quantra::json {
         std::string name = args.value("name", "Developer");
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -20,7 +20,7 @@ int main(int argc, char* argv[]) {
     });
 
     // 2. Asynchronous command (runs in worker thread pool)
-    app.handle_async("compute_primes", [](const velox::json& args, auto resolve, auto reject) {
+    app.handle_async("compute_primes", [](const quantra::json& args, auto resolve, auto reject) {
         int limit = args.value("limit", 50000);
         if (limit < 2 || limit > 5000000) {
             reject("Limit must be between 2 and 5,000,000");
@@ -56,7 +56,7 @@ int main(int argc, char* argv[]) {
     });
 
     // 3. Event broadcaster
-    app.handle("broadcast_event", [&app](const velox::json& args) -> velox::json {
+    app.handle("broadcast_event", [&app](const quantra::json& args) -> quantra::json {
         std::string msg = args.value("message", "System notification");
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -70,7 +70,7 @@ int main(int argc, char* argv[]) {
     });
 
     // Create window using config
-    auto window = app.create_window_from_config("velox.config.json");
+    auto window = app.create_window_from_config("quantra.config.json");
 
     // Override with dev URL if passed via CLI argument
     if (argc > 1) {
@@ -82,6 +82,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    std::cout << "[Velox] Application running.\n";
+    std::cout << "[Quantra] Application running.\n";
     return app.run();
 }

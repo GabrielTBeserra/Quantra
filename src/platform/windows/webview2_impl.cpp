@@ -6,7 +6,7 @@
 
 using namespace Microsoft::WRL;
 
-namespace velox {
+namespace quantra {
 
 static std::wstring to_wide(const std::string& str) {
     if (str.empty()) return L"";
@@ -44,7 +44,7 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
     // Use a local app data folder for user data cache
     wchar_t local_app_data[MAX_PATH];
     GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, MAX_PATH);
-    std::wstring user_data_folder = std::wstring(local_app_data) + L"\\CppWebRenderCache";
+    std::wstring user_data_folder = std::wstring(local_app_data) + L"\\QuantraCache";
 
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr,
@@ -53,7 +53,7 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this, options, preload_script, &failed](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(result) || !env) {
-                    std::cerr << "[CppWebRender] Failed to create WebView2 Environment: 0x" << std::hex << result << "\n";
+                    std::cerr << "[Quantra] Failed to create WebView2 Environment: 0x" << std::hex << result << "\n";
                     failed = true;
                     return result;
                 }
@@ -63,7 +63,7 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [this, options, preload_script, &failed](HRESULT res, ICoreWebView2Controller* controller) -> HRESULT {
                             if (FAILED(res) || !controller) {
-                                std::cerr << "[CppWebRender] Failed to create WebView2 Controller: 0x" << std::hex << res << "\n";
+                                std::cerr << "[Quantra] Failed to create WebView2 Controller: 0x" << std::hex << res << "\n";
                                 failed = true;
                                 return res;
                             }
@@ -155,7 +155,7 @@ bool WebView2Impl::initialize(const WindowOptions& options, const std::string& p
     );
 
     if (FAILED(hr)) {
-        std::cerr << "[CppWebRender] CreateCoreWebView2EnvironmentWithOptions call failed: 0x" << std::hex << hr << "\n";
+        std::cerr << "[Quantra] CreateCoreWebView2EnvironmentWithOptions call failed: 0x" << std::hex << hr << "\n";
         return false;
     }
 
@@ -207,7 +207,7 @@ void WebView2Impl::set_virtual_host_folder(const std::string& host_name, const s
             COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW
         );
         if (FAILED(hr)) {
-            std::cerr << "[CppWebRender] Failed SetVirtualHostNameToFolderMapping: 0x" << std::hex << hr << "\n";
+            std::cerr << "[Quantra] Failed SetVirtualHostNameToFolderMapping: 0x" << std::hex << hr << "\n";
         }
     }
 }
@@ -227,6 +227,6 @@ void WebView2Impl::resize(int width, int height) {
     }
 }
 
-} // namespace velox
+} // namespace quantra
 
 #endif // _WIN32

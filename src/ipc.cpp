@@ -1,8 +1,8 @@
-#include <velox/ipc.hpp>
-#include <velox/webview.hpp>
+#include <quantra/ipc.hpp>
+#include <quantra/webview.hpp>
 #include <iostream>
 
-namespace velox {
+namespace quantra {
 
 IPCDispatcher::IPCDispatcher(ThreadPool& thread_pool, EventBus& event_bus)
     : thread_pool_(thread_pool), event_bus_(event_bus) {}
@@ -24,7 +24,7 @@ void IPCDispatcher::handle_message(const std::string& raw_message, std::shared_p
     try {
         msg = json::parse(raw_message);
     } catch (const std::exception& e) {
-        std::cerr << "[CppWebRender IPC] JSON parse error: " << e.what() << "\n";
+        std::cerr << "[Quantra IPC] JSON parse error: " << e.what() << "\n";
         return;
     }
 
@@ -131,7 +131,7 @@ void IPCDispatcher::emit_to_webview(const std::string& event, const json& payloa
 std::string IPCDispatcher::get_client_script() {
     return R"JS(
 (function() {
-    if (window.__cppwebrender__) return;
+    if (window.__quantra__) return;
 
     let _nextId = 1;
     const _callbacks = new Map();
@@ -141,12 +141,12 @@ std::string IPCDispatcher::get_client_script() {
         const jsonStr = JSON.stringify(data);
         if (window.chrome && window.chrome.webview && window.chrome.webview.postMessage) {
             window.chrome.webview.postMessage(jsonStr);
-        } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cppwebrender) {
-            window.webkit.messageHandlers.cppwebrender.postMessage(jsonStr);
-        } else if (window.__cppwebrender_nativePostMessage) {
-            window.__cppwebrender_nativePostMessage(jsonStr);
+        } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.quantra) {
+            window.webkit.messageHandlers.quantra.postMessage(jsonStr);
+        } else if (window.__quantra_nativePostMessage) {
+            window.__quantra_nativePostMessage(jsonStr);
         } else {
-            console.warn("[CppWebRender] Native bridge not found for message:", data);
+            console.warn("[Quantra] Native bridge not found for message:", data);
         }
     }
 
@@ -155,7 +155,7 @@ std::string IPCDispatcher::get_client_script() {
         try {
             data = typeof raw === 'string' ? JSON.parse(raw) : raw;
         } catch(e) {
-            console.error("[CppWebRender] Failed to parse message from native:", e, raw);
+            console.error("[Quantra] Failed to parse message from native:", e, raw);
             return;
         }
 
@@ -186,7 +186,7 @@ std::string IPCDispatcher::get_client_script() {
         });
     }
 
-    window.__velox__ = {
+    window.__quantra__ = {
         invoke: function(cmd, payload = {}) {
             return new Promise((resolve, reject) => {
                 const callbackId = _nextId++;
@@ -222,13 +222,10 @@ std::string IPCDispatcher::get_client_script() {
         _onNativeMessage: _handleMessage
     };
 
-    window.__cppwebrender__ = window.__velox__;
-
     // Global event dispatching ready signal
-    window.dispatchEvent(new CustomEvent('velox:ready', { detail: window.__velox__ }));
-    window.dispatchEvent(new CustomEvent('cppwebrender:ready', { detail: window.__velox__ }));
+    window.dispatchEvent(new CustomEvent('quantra:ready', { detail: window.__quantra__ }));
 })();
 )JS";
 }
 
-} // namespace velox
+} // namespace quantra

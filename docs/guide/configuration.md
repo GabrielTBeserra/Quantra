@@ -1,10 +1,10 @@
 # Configuration Reference
 
-Every Velox application is configured via a `velox.config.json` file placed in the root directory.
+Every Quantra application is configured via a `quantra.config.json` file placed in the root directory.
 
 ---
 
-## Example `velox.config.json`
+## Example `quantra.config.json`
 
 ```json
 {
@@ -29,8 +29,8 @@ Every Velox application is configured via a `velox.config.json` file placed in t
 
 | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `name` | `string` | `"velox-app"` | Machine-readable project identifier used for binary output naming. |
-| `title` | `string` | `"Velox Application"` | Default window title displayed on the native window titlebar. |
+| `name` | `string` | `"quantra-app"` | Machine-readable project identifier used for binary output naming. |
+| `title` | `string` | `"Quantra Application"` | Default window title displayed on the native window titlebar. |
 | `width` | `number` | `1024` | Initial window width in logical screen pixels. |
 | `height` | `number` | `768` | Initial window height in logical screen pixels. |
 | `minWidth` | `number` | `300` | Minimum allowed window width when resized by the user. |
@@ -38,6 +38,6 @@ Every Velox application is configured via a `velox.config.json` file placed in t
 | `resizable` | `boolean` | `true` | Whether the window can be resized by the user. |
 | `frameless` | `boolean` | `false` | When true, removes the OS title bar and borders for custom header designs. |
 | `devTools` | `boolean` | `true` | Enables F12 DevTools inspection during development. |
-| `devUrl` | `string` | `"http://localhost:5173"` | Development server URL monitored by `velox dev`. |
+| `devUrl` | `string` | `"http://localhost:5173"` | Development server URL monitored by `quantra dev`. |
 | `distPath` | `string` | `"dist"` | Directory containing the compiled frontend production assets. |
 | `customSchemeHost` | `string` | `"app.localhost"` | Virtual domain mapped to the `distPath` folder (`https://app.localhost/`). |

@@ -4,11 +4,11 @@
 #import <WebKit/WebKit.h>
 #include "wkwebview_impl.h"
 
-@interface CppWebRenderScriptHandler : NSObject <WKScriptMessageHandler>
+@interface QuantraScriptHandler : NSObject <WKScriptMessageHandler>
 @property (nonatomic, assign) std::function<void(const std::string&)>* messageHandler;
 @end
 
-@implementation CppWebRenderScriptHandler
+@implementation QuantraScriptHandler
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
     if (self.messageHandler && [message.body isKindOfClass:[NSString class]]) {
         NSString* body = (NSString*)message.body;
@@ -17,7 +17,7 @@
 }
 @end
 
-namespace cppwebrender {
+namespace quantra {
 
 WKWebViewImpl::WKWebViewImpl(void* ns_window) : ns_window_(ns_window) {}
 
@@ -36,9 +36,9 @@ bool WKWebViewImpl::initialize(const WindowOptions& options, const std::string& 
         [ucc addUserScript:script];
     }
 
-    CppWebRenderScriptHandler* handler = [[CppWebRenderScriptHandler alloc] init];
+    QuantraScriptHandler* handler = [[QuantraScriptHandler alloc] init];
     handler.messageHandler = &message_handler_;
-    [ucc addScriptMessageHandler:handler name:@"cppwebrender"];
+    [ucc addScriptMessageHandler:handler name:@"quantra"];
     config.userContentController = ucc;
 
     WKWebView* webview = [[WKWebView alloc] initWithFrame:[win.contentView bounds] configuration:config];
@@ -65,7 +65,7 @@ void WKWebViewImpl::eval_js(const std::string& script) {
 }
 
 void WKWebViewImpl::post_message(const std::string& json_str) {
-    std::string js = "window.__cppwebrender__ && window.__cppwebrender__._onNativeMessage(" + json_str + ");";
+    std::string js = "window.__quantra__ && window.__quantra__._onNativeMessage(" + json_str + ");";
     eval_js(js);
 }
 
@@ -81,6 +81,6 @@ void* WKWebViewImpl::get_native_view() {
     return wk_webview_;
 }
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __APPLE__

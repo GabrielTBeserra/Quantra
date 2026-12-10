@@ -3,7 +3,7 @@
 #include "webkit_impl.hpp"
 #include <iostream>
 
-namespace cppwebrender {
+namespace quantra {
 
 WebKitImpl::WebKitImpl(GtkWidget* window) : parent_window_(window) {}
 
@@ -37,8 +37,8 @@ bool WebKitImpl::initialize(const WindowOptions& options, const std::string& pre
         webkit_user_script_unref(script);
     }
 
-    g_signal_connect(ucm, "script-message-received::cppwebrender", G_CALLBACK(on_script_message), this);
-    webkit_user_content_manager_register_script_message_handler(ucm, "cppwebrender");
+    g_signal_connect(ucm, "script-message-received::quantra", G_CALLBACK(on_script_message), this);
+    webkit_user_content_manager_register_script_message_handler(ucm, "quantra");
 
     webview_widget_ = webkit_web_view_new_with_user_content_manager(ucm);
     webview_ = WEBKIT_WEB_VIEW(webview_widget_);
@@ -58,7 +58,7 @@ void WebKitImpl::eval_js(const std::string& script) {
 }
 
 void WebKitImpl::post_message(const std::string& json_str) {
-    std::string js = "window.__cppwebrender__ && window.__cppwebrender__._onNativeMessage(" + json_str + ");";
+    std::string js = "window.__quantra__ && window.__quantra__._onNativeMessage(" + json_str + ");";
     eval_js(js);
 }
 
@@ -74,6 +74,6 @@ void* WebKitImpl::get_native_view() {
     return webview_;
 }
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __linux__

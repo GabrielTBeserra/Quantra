@@ -37,19 +37,17 @@ function findCMake() {
 }
 
 function readConfig(cwd) {
-    const veloxPath = path.join(cwd, 'velox.config.json');
-    const legacyPath = path.join(cwd, 'cppwebrender.config.json');
-    const configPath = fs.existsSync(veloxPath) ? veloxPath : (fs.existsSync(legacyPath) ? legacyPath : null);
+    const configPath = path.join(cwd, 'quantra.config.json');
 
     if (configPath && fs.existsSync(configPath)) {
         try {
             return JSON.parse(fs.readFileSync(configPath, 'utf8'));
         } catch (e) {
-            console.warn('[Velox] Warning: could not parse config file:', e.message);
+            console.warn('[Quantra] Warning: could not parse config file:', e.message);
         }
     }
     return {
-        title: 'Velox App',
+        title: 'Quantra App',
         width: 1024,
         height: 768,
         devUrl: 'http://localhost:5173',
@@ -126,12 +124,12 @@ function findExecutable(buildDir, appName = null) {
 }
 
 async function dev(cwd = process.cwd()) {
-    console.log('\x1b[36m%s\x1b[0m', '⚡ Iniciando CppWebRender Dev Mode com Vite HMR...');
+    console.log('\x1b[36m%s\x1b[0m', 'Starting Quantra dev mode with Vite HMR...');
     const config = readConfig(cwd);
     const cmakeBin = findCMake();
 
     // 1. Iniciar Vite dev server
-    console.log('\x1b[34m%s\x1b[0m', '▶ Iniciando Vite frontend dev server...');
+    console.log('\x1b[34m%s\x1b[0m', 'Starting Vite frontend dev server...');
     const npmCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     const viteProcess = spawn(npmCmd, ['vite'], {
         cwd,
@@ -150,16 +148,16 @@ async function dev(cwd = process.cwd()) {
 
     // 2. Aguardar o servidor Vite
     const devUrl = config.devUrl || 'http://localhost:5173';
-    console.log(`⏳ Aguardando servidor Vite em ${devUrl}...`);
+    console.log(`Waiting for Vite server at ${devUrl}...`);
     try {
         await waitForUrl(devUrl);
-        console.log('\x1b[32m%s\x1b[0m', `✓ Servidor Vite ativo em ${devUrl}!`);
+        console.log('\x1b[32m%s\x1b[0m', `Vite server is up at ${devUrl}!`);
     } catch (err) {
-        console.error('\x1b[31m%s\x1b[0m', `Aviso: Servidor Vite demorou a responder (${err.message}). Continuando...`);
+        console.error('\x1b[31m%s\x1b[0m', `Warning: Vite server took too long to respond (${err.message}). Continuing...`);
     }
 
     // 3. Compilar backend C++
-    console.log('\x1b[34m%s\x1b[0m', '▶ Compilando backend C++20 com CMake...');
+    console.log('\x1b[34m%s\x1b[0m', 'Compiling C++20 backend with CMake...');
     const srcCppDir = fs.existsSync(path.join(cwd, 'src-cpp')) ? path.join(cwd, 'src-cpp') : cwd;
     const buildDir = path.join(cwd, 'build');
 
@@ -185,26 +183,26 @@ async function dev(cwd = process.cwd()) {
         throw new Error('Nenhum executável C++ encontrado no diretório de build!');
     }
 
-    console.log('\x1b[32m%s\x1b[0m', `🚀 Abrindo aplicação C++: ${exe} conectada a ${devUrl}`);
+    console.log('\x1b[32m%s\x1b[0m', `Launching C++ application: ${exe} connected to ${devUrl}`);
     const appProcess = spawn(exe, [devUrl], {
         cwd: path.dirname(exe),
         stdio: 'inherit'
     });
 
     appProcess.on('close', (code) => {
-        console.log(`[CppWebRender] Janela encerrada (código ${code}).`);
+        console.log(`[Quantra] Window closed (exit code ${code}).`);
         cleanup();
         process.exit(code || 0);
     });
 }
 
 async function build(cwd = process.cwd()) {
-    console.log('\x1b[36m%s\x1b[0m', '🔨 Compilando aplicação CppWebRender para Produção...');
+    console.log('\x1b[36m%s\x1b[0m', 'Building Quantra application for production...');
     const cmakeBin = findCMake();
     const config = readConfig(cwd);
 
     // 1. Build do Vite
-    console.log('\x1b[34m%s\x1b[0m', '▶ 1/3 Compilando frontend Vite para dist/...');
+    console.log('\x1b[34m%s\x1b[0m', '[1/3] Bundling Vite frontend to dist/...');
     const npmCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     const viteBuild = spawn(npmCmd, ['vite', 'build'], { cwd, stdio: 'inherit', shell: true });
     await new Promise((resolve, reject) => {
@@ -212,7 +210,7 @@ async function build(cwd = process.cwd()) {
     });
 
     // 2. Build C++ Release
-    console.log('\x1b[34m%s\x1b[0m', '▶ 2/3 Compilando backend C++20 em modo Release...');
+    console.log('\x1b[34m%s\x1b[0m', '[2/3] Compiling C++20 backend in Release mode...');
     const srcCppDir = fs.existsSync(path.join(cwd, 'src-cpp')) ? path.join(cwd, 'src-cpp') : cwd;
     const buildDir = path.join(cwd, 'build');
 
@@ -242,13 +240,13 @@ async function build(cwd = process.cwd()) {
     const distSrc = path.join(cwd, config.distPath || 'dist');
 
     if (fs.existsSync(distSrc)) {
-        console.log('\x1b[34m%s\x1b[0m', `▶ 3/3 Copiando assets de ${distSrc} para ${distTarget}...`);
+        console.log('\x1b[34m%s\x1b[0m', `[3/3] Copying assets from ${distSrc} to ${distTarget}...`);
         fs.cpSync(distSrc, distTarget, { recursive: true });
     }
 
-    const configFile = path.join(cwd, 'cppwebrender.config.json');
+    const configFile = path.join(cwd, 'quantra.config.json');
     if (fs.existsSync(configFile)) {
-        fs.copyFileSync(configFile, path.join(exeDir, 'cppwebrender.config.json'));
+        fs.copyFileSync(configFile, path.join(exeDir, 'quantra.config.json'));
     }
 
     console.log('\x1b[32m%s\x1b[0m', 'Build completed successfully!');
@@ -298,7 +296,7 @@ async function packageApp(cwd = process.cwd()) {
     }
 
     // Copy config
-    for (const cfg of ['velox.config.json', 'cppwebrender.config.json']) {
+    for (const cfg of ['quantra.config.json']) {
         const p1 = path.join(exeDir, cfg);
         const p2 = path.join(cwd, cfg);
         if (fs.existsSync(p1)) {

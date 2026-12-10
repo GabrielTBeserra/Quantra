@@ -1,7 +1,7 @@
 {
-  "name": "velox-api",
+  "name": "quantra-api",
   "version": "0.1.0",
-  "description": "Frontend TypeScript/JavaScript SDK for Velox desktop applications",
+  "description": "Frontend TypeScript/JavaScript SDK for Quantra desktop applications",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
@@ -13,19 +13,24 @@
     }
   },
   "scripts": {
-    "build": "tsc"
+    "build": "tsc && tsc -p tsconfig.esm.json && node -e \"const fs=require('fs');fs.copyFileSync('dist-esm/index.js','dist/index.mjs');fs.rmSync('dist-esm',{recursive:true,force:true})\"",
+    "prepublishOnly": "npm run build"
   },
   "files": [
     "dist"
   ],
+  "devDependencies": {
+    "typescript": "^5.4.5"
+  },
   "keywords": [
-    "velox",
-    "cppwebrender",
+    "quantra",
     "tauri",
     "electron",
     "desktop",
     "webview",
-    "c++"
+    "c++",
+    "vite",
+    "ipc"
   ],
   "author": "",
   "license": "MIT"

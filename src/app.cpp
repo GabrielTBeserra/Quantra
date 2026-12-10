@@ -1,4 +1,4 @@
-#include <velox/app.hpp>
+#include <quantra/app.hpp>
 #include <fstream>
 #include <iostream>
 
@@ -10,7 +10,7 @@
 #include "platform/macos/cocoa_window.h"
 #endif
 
-namespace velox {
+namespace quantra {
 
 App::App() : ipc_(thread_pool_, event_bus_) {}
 
@@ -29,7 +29,7 @@ std::shared_ptr<IWindow> App::create_window(const WindowOptions& options) {
 #elif defined(__APPLE__)
     window = std::make_shared<CocoaWindowImpl>(options, preload_script);
 #else
-    #error "Platform not supported yet by CppWebRender"
+    #error "Platform not supported yet by Quantra"
 #endif
 
     if (window && window->get_webview()) {
@@ -51,8 +51,8 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
         config_file,
         "../" + config_file,
         "../../" + config_file,
-        "cppwebrender.config.json",
-        "../cppwebrender.config.json"
+        "quantra.config.json",
+        "../quantra.config.json"
     };
 
 #if defined(_WIN32)
@@ -61,7 +61,7 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
         std::filesystem::path dir = std::filesystem::path(exe_path).parent_path();
         candidates.push_back((dir / config_file).string());
         candidates.push_back((dir / ".." / config_file).string());
-        candidates.push_back((dir / "cppwebrender.config.json").string());
+        candidates.push_back((dir / "quantra.config.json").string());
     }
 #endif
 
@@ -70,7 +70,7 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
         if (std::filesystem::exists(path)) {
             f.open(path);
             if (f.is_open()) {
-                std::cout << "[CppWebRender] Loaded configuration from: " << path << "\n";
+                std::cout << "[Quantra] Loaded configuration from: " << path << "\n";
                 break;
             }
         }
@@ -92,7 +92,7 @@ std::shared_ptr<IWindow> App::create_window_from_config(const std::string& confi
             if (data.contains("distPath")) options.dist_path = data["distPath"].get<std::string>();
             if (data.contains("customSchemeHost")) options.custom_scheme_host = data["customSchemeHost"].get<std::string>();
         } catch (const std::exception& e) {
-            std::cerr << "[CppWebRender] Warning parsing " << config_file << ": " << e.what() << "\n";
+            std::cerr << "[Quantra] Warning parsing " << config_file << ": " << e.what() << "\n";
         }
     }
 
@@ -152,4 +152,4 @@ void App::quit(int exit_code) {
 #endif
 }
 
-} // namespace velox
+} // namespace quantra

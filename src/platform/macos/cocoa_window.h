@@ -2,10 +2,10 @@
 
 #ifdef __APPLE__
 
-#include <cppwebrender/window.hpp>
+#include <quantra/window.hpp>
 #include "wkwebview_impl.h"
 
-namespace cppwebrender {
+namespace quantra {
 
 class CocoaWindowImpl : public IWindow {
 public:
@@ -28,6 +28,6 @@ private:
     bool is_closed_ = false;
 };
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __APPLE__

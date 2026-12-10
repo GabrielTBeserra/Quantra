@@ -1,30 +1,27 @@
 export type UnlistenFn = () => void;
 
-export interface VeloxBridge {
+export interface QuantraBridge {
     invoke<T = any>(cmd: string, payload?: any): Promise<T>;
     emit(event: string, payload?: any): void;
     listen<T = any>(event: string, callback: (payload: T) => void): UnlistenFn;
 }
 
-export type CppWebRenderBridge = VeloxBridge;
-
 declare global {
     interface Window {
-        __velox__?: VeloxBridge;
-        __cppwebrender__?: VeloxBridge;
+        __quantra__?: QuantraBridge;
     }
 }
 
-function getBridge(): Promise<VeloxBridge> {
-    if (typeof window !== 'undefined' && (window.__velox__ || window.__cppwebrender__)) {
-        return Promise.resolve(window.__velox__ || window.__cppwebrender__!);
+function getBridge(): Promise<QuantraBridge> {
+    if (typeof window !== 'undefined' && window.__quantra__) {
+        return Promise.resolve(window.__quantra__);
     }
 
     return new Promise((resolve) => {
         if (typeof window === 'undefined') {
             resolve({
                 invoke: async () => {
-                    throw new Error('[Velox] Not running in browser window environment');
+                    throw new Error('[Quantra] Not running in browser window environment');
                 },
                 emit: () => {},
                 listen: () => () => {},
@@ -33,21 +30,18 @@ function getBridge(): Promise<VeloxBridge> {
         }
 
         const onReady = (e: any) => {
-            window.removeEventListener('velox:ready', onReady);
-            window.removeEventListener('cppwebrender:ready', onReady);
-            resolve(e.detail || window.__velox__ || window.__cppwebrender__!);
+            window.removeEventListener('quantra:ready', onReady);
+            resolve(e.detail || window.__quantra__!);
         };
 
-        window.addEventListener('velox:ready', onReady);
-        window.addEventListener('cppwebrender:ready', onReady);
+        window.addEventListener('quantra:ready', onReady);
 
         // Polling fallback in case event fired before listener attached
         const interval = setInterval(() => {
-            if (window.__velox__ || window.__cppwebrender__) {
+            if (window.__quantra__) {
                 clearInterval(interval);
-                window.removeEventListener('velox:ready', onReady);
-                window.removeEventListener('cppwebrender:ready', onReady);
-                resolve(window.__velox__ || window.__cppwebrender__!);
+                window.removeEventListener('quantra:ready', onReady);
+                resolve(window.__quantra__);
             }
         }, 30);
     });

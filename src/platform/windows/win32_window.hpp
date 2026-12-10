@@ -2,13 +2,13 @@
 
 #ifdef _WIN32
 
-#include <velox/window.hpp>
+#include <quantra/window.hpp>
 #include "webview2_impl.hpp"
 #include <windows.h>
 #include <string>
 #include <memory>
 
-namespace velox {
+namespace quantra {
 
 class Win32Window : public IWindow, public std::enable_shared_from_this<Win32Window> {
 public:
@@ -40,6 +40,6 @@ private:
     DWORD saved_style_ = 0;
 };
 
-} // namespace velox
+} // namespace quantra
 
 #endif // _WIN32

@@ -1,24 +1,26 @@
 {
-  "name": "velox-cli",
+  "name": "quantra-cli",
   "version": "0.1.0",
-  "description": "Command line interface for Velox desktop applications",
+  "description": "Command line interface for Quantra desktop applications (dev, build, package)",
   "bin": {
-    "velox": "./bin/velox.js",
-    "velox-cli": "./bin/velox.js",
-    "cppwebrender": "./bin/velox.js"
+    "quantra": "./bin/quantra.js",
+    "quantra-cli": "./bin/quantra.js"
   },
   "main": "src/index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
+  "files": [
+    "bin",
+    "src"
+  ],
   "keywords": [
-    "velox",
-    "cppwebrender",
+    "quantra",
     "cli",
     "tauri",
     "electron",
     "c++",
-    "vite"
+    "cpp20",
+    "vite",
+    "desktop",
+    "webview"
   ],
   "author": "",
   "license": "MIT"

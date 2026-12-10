@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const eventLog = document.getElementById('eventLog');
 
     function getBackend() {
-        return window.__cppwebrender__;
+        return window.__quantra__;
     }
 
     // 1. Greet handler
@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
             eventLog.textContent = `[${time}] ${payload.message} (${payload.source})`;
         });
     } else {
-        window.addEventListener('cppwebrender:ready', (e) => {
+        window.addEventListener('quantra:ready', (e) => {
             e.detail.listen('app_event', (payload) => {
                 const time = new Date().toLocaleTimeString();
                 eventLog.textContent = `[${time}] ${payload.message} (${payload.source})`;

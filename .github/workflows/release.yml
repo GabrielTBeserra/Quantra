@@ -1,4 +1,4 @@
-name: Release CppWebRender Desktop App
+name: Release Quantra Desktop App
 
 on:
   push:

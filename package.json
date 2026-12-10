@@ -1,12 +1,12 @@
 {
-  "name": "velox-monorepo",
+  "name": "quantra-monorepo",
   "private": true,
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run --workspace=velox-api build",
-    "create": "node packages/create-velox/bin/index.js"
+    "build": "npm run --workspace=quantra-api build",
+    "create": "node packages/create-quantra/bin/index.js"
   },
   "devDependencies": {
     "typescript": "^5.4.5"

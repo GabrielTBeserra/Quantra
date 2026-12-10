@@ -1,6 +1,6 @@
-#include <velox/thread_pool.hpp>
+#include <quantra/thread_pool.hpp>
 
-namespace velox {
+namespace quantra {
 
 ThreadPool::ThreadPool(size_t threads) {
     for (size_t i = 0; i < threads; ++i) {
@@ -37,4 +37,4 @@ ThreadPool::~ThreadPool() {
     }
 }
 
-} // namespace velox
+} // namespace quantra

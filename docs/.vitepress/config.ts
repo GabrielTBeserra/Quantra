@@ -1,12 +1,16 @@
 import { defineConfig } from 'vitepress';
 
 export default defineConfig({
-  title: 'Velox',
+  title: 'Quantra',
   description: 'Fast, lightweight desktop framework with C++20 and Vite',
-  base: '/Velox/', // Default for GitHub Pages project repo
+  base: '/Quantra/', // Default for GitHub Pages project repo
   cleanUrls: true,
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/Quantra/logo.svg' }]
+  ],
   themeConfig: {
-    siteTitle: 'Velox',
+    logo: '/logo.svg',
+    siteTitle: 'Quantra',
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'API Reference', link: '/api/frontend' },
@@ -25,17 +29,17 @@ export default defineConfig({
       {
         text: 'API Reference',
         items: [
-          { text: 'Frontend SDK (velox-api)', link: '/api/frontend' },
+          { text: 'Frontend SDK (quantra-api)', link: '/api/frontend' },
           { text: 'C++20 Backend API', link: '/api/backend' }
         ]
       }
     ],
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/gabriel/Velox' }
+      { icon: 'github', link: 'https://github.com/GabrielTBeserra/Quantra' }
     ],
     footer: {
       message: 'Released under the MIT License.',
-      copyright: 'Copyright © 2026 Velox Core Contributors'
+      copyright: 'Copyright © 2026 Quantra Core Contributors'
     },
     search: {
       provider: 'local'

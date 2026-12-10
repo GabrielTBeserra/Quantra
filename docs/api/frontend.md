@@ -1,13 +1,13 @@
-# Frontend SDK Reference (`velox-api`)
+# Frontend SDK Reference (`quantra-api`)
 
-The `velox-api` package provides TypeScript and JavaScript bindings for communicating with the native C++ backend.
+The `quantra-api` package provides TypeScript and JavaScript bindings for communicating with the native C++ backend.
 
 ---
 
 ## Installation
 
 ```bash
-npm install velox-api
+npm install quantra-api
 ```
 
 ---
@@ -20,7 +20,7 @@ Invokes a command registered in C++ and returns a Promise with the result.
 
 #### Example:
 ```typescript
-import { invoke } from 'velox-api';
+import { invoke } from 'quantra-api';
 
 interface GreetResponse {
   greeting: string;
@@ -43,7 +43,7 @@ Registers an event listener to handle events emitted from the C++ backend. Retur
 
 #### Example:
 ```typescript
-import { listen } from 'velox-api';
+import { listen } from 'quantra-api';
 
 interface NotificationPayload {
   message: string;
@@ -66,7 +66,7 @@ Emits an event from JavaScript to the C++ event bus and other listening componen
 
 #### Example:
 ```typescript
-import { emit } from 'velox-api';
+import { emit } from 'quantra-api';
 
 await emit('user_logged_in', { userId: 42 });
 ```

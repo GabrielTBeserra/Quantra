@@ -3,9 +3,9 @@
 #include "win32_window.hpp"
 #include <iostream>
 
-namespace velox {
+namespace quantra {
 
-static const wchar_t* WINDOW_CLASS_NAME = L"VeloxWindowClass";
+static const wchar_t* WINDOW_CLASS_NAME = L"QuantraWindowClass";
 static bool g_class_registered = false;
 
 static std::wstring to_wide_str(const std::string& str) {
@@ -101,7 +101,7 @@ Win32Window::Win32Window(const WindowOptions& options, const std::string& preloa
     );
 
     if (!hwnd_) {
-        std::cerr << "[CppWebRender] Failed to create Win32 window!\n";
+        std::cerr << "[Quantra] Failed to create Win32 window!\n";
         return;
     }
 
@@ -111,7 +111,7 @@ Win32Window::Win32Window(const WindowOptions& options, const std::string& preloa
     webview_ = std::make_shared<WebView2Impl>(hwnd_);
     bool ok = webview_->initialize(options, preload_script);
     if (!ok) {
-        std::cerr << "[CppWebRender] WebView2 initialization failed!\n";
+        std::cerr << "[Quantra] WebView2 initialization failed!\n";
         return;
     }
 
@@ -202,6 +202,6 @@ std::shared_ptr<IWebView> Win32Window::get_webview() {
     return webview_;
 }
 
-} // namespace velox
+} // namespace quantra
 
 #endif // _WIN32

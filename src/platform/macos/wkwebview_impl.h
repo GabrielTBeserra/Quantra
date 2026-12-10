@@ -2,11 +2,11 @@
 
 #ifdef __APPLE__
 
-#include <cppwebrender/webview.hpp>
+#include <quantra/webview.hpp>
 #include <string>
 #include <functional>
 
-namespace cppwebrender {
+namespace quantra {
 
 class WKWebViewImpl : public IWebView {
 public:
@@ -28,6 +28,6 @@ private:
     std::function<void(const std::string&)> message_handler_;
 };
 
-} // namespace cppwebrender
+} // namespace quantra
 
 #endif // __APPLE__
