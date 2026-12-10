@@ -168,6 +168,15 @@ LRESULT CALLBACK Win32Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         }
         break;
 
+    case WM_HOTKEY:
+        if (self) {
+            auto it = self->hotkey_names_.find(static_cast<int>(wParam));
+            if (it != self->hotkey_names_.end()) {
+                self->emit_window_event("shortcut", {{"id", it->second}});
+            }
+        }
+        return 0;
+
     case WM_COMMAND:
         if (self && LOWORD(wParam) >= 0x7000) {
             auto it = self->menu_ids_.find(LOWORD(wParam));
@@ -206,6 +215,9 @@ LRESULT CALLBACK Win32Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     case WM_DESTROY:
         if (self) {
             self->is_closed_ = true;
+            for (auto& [sid, hid] : self->hotkeys_) UnregisterHotKey(hwnd, hid);
+            self->hotkeys_.clear();
+            self->hotkey_names_.clear();
             auto cb = self->on_closed_;
             if (cb) cb();
         }
@@ -680,6 +692,38 @@ void Win32Window::set_menu(const json& menu) {
 
 void Win32Window::set_menu_event_callback(std::function<void(const std::string&)> cb) {
     menu_event_cb_ = std::move(cb);
+}
+
+// ---------- global hotkeys (RegisterHotKey → WM_HOTKEY → "shortcut" event) ----------
+
+bool Win32Window::register_shortcut(const std::string& id, const std::string& accelerator) {
+    if (!hwnd_ || id.empty()) return false;
+    ACCEL a{};
+    if (!parse_accelerator(accelerator, a)) {
+        log().warn("Unparseable shortcut accelerator: " + accelerator);
+        return false;
+    }
+    UINT mods = MOD_NOREPEAT;
+    if (a.fVirt & FALT) mods |= MOD_ALT;
+    if (a.fVirt & FCONTROL) mods |= MOD_CONTROL;
+    if (a.fVirt & FSHIFT) mods |= MOD_SHIFT;
+    int hid = next_hotkey_id_++;
+    if (!RegisterHotKey(hwnd_, hid, mods, a.key)) {
+        log().warn("RegisterHotKey failed for '" + accelerator + "' — likely claimed by another app");
+        return false;
+    }
+    unregister_shortcut(id); // replace any previous binding for this id
+    hotkeys_[id] = hid;
+    hotkey_names_[hid] = id;
+    return true;
+}
+
+void Win32Window::unregister_shortcut(const std::string& id) {
+    auto it = hotkeys_.find(id);
+    if (it == hotkeys_.end()) return;
+    if (hwnd_) UnregisterHotKey(hwnd_, it->second);
+    hotkey_names_.erase(it->second);
+    hotkeys_.erase(it);
 }
 
 } // namespace quantra

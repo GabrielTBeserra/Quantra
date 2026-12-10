@@ -373,6 +373,14 @@ void http_request(const json&,
     reject(err_not_impl("http_request").c_str());
 }
 
+// ---------- fs_watch ----------
+
+json fs_watch(const std::string& path,
+              std::function<void(const json&)>,
+              std::shared_ptr<std::atomic<bool>>) {
+    return {{"error", err_not_impl("fs_watch")}, {"path", path}};
+}
+
 } // namespace quantra::platform
 
 #endif // !_WIN32

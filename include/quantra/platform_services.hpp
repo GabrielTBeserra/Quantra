@@ -2,6 +2,7 @@
 
 #include <string>
 #include <functional>
+#include <atomic>
 #include <quantra/types.hpp>
 
 namespace quantra::platform {
@@ -56,5 +57,13 @@ void install_crash_handler(const std::string& app_name);
 void http_request(const json& args,
                   std::function<void(const json&)> resolve,
                   std::function<void(const std::string&)> reject);
+
+// Watch a directory tree; cb is invoked (on the calling thread) with
+// {changes:[{file, action}]} for each batch until *stop turns true or an
+// error occurs. Blocking — run it on a worker thread. Returns the closing
+// status json: {stopped:true} or {error:"..."}.
+json fs_watch(const std::string& path,
+              std::function<void(const json&)> cb,
+              std::shared_ptr<std::atomic<bool>> stop);
 
 } // namespace quantra::platform

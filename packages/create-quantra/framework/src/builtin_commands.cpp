@@ -8,6 +8,9 @@
 #include <sstream>
 #include <optional>
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <unordered_map>
 
 namespace quantra {
 
@@ -461,6 +464,69 @@ void register_builtin_commands(App& app) {
             try { parsed = json::parse(result); } catch (...) { parsed = result; }
             resolve(parsed);
         });
+    });
+
+    // ---------- fs_watch (ReadDirectoryChangesW — events broadcast as "fs:watch") ----------
+
+    static std::mutex g_watches_mu;
+    static std::unordered_map<int, std::shared_ptr<std::atomic<bool>>> g_watches;
+    static int g_next_watch_id = 1;
+
+    app.ipc().register_internal_handler("quantra:fs_watch", [&app, fs_opts](const json& args, std::shared_ptr<IWebView> wv) -> json {
+        auto root = resolve_fs_path(args.value("path", ""), fs_opts(wv));
+        if (!root) deny();
+        if (!std::filesystem::is_directory(*root)) err("fs_watch: not a directory");
+        int id;
+        {
+            std::lock_guard<std::mutex> lock(g_watches_mu);
+            if (g_watches.size() >= 64) err("fs_watch: too many active watches (64 max)");
+            id = g_next_watch_id++;
+        }
+        auto stop = std::make_shared<std::atomic<bool>>(false);
+        {
+            std::lock_guard<std::mutex> lock(g_watches_mu);
+            g_watches[id] = stop;
+        }
+        std::string path = root->string();
+        app.pool().enqueue([&app, id, path, stop]() {
+            platform::fs_watch(path, [&app](const json& batch) {
+                app.emit("fs:watch", batch);
+            }, stop);
+            std::lock_guard<std::mutex> lock(g_watches_mu);
+            g_watches.erase(id);
+        });
+        return {{"watchId", id}, {"path", path}};
+    });
+
+    app.ipc().register_internal_handler("quantra:fs_unwatch", [](const json& args, std::shared_ptr<IWebView>) -> json {
+        int id = args.value("watchId", 0);
+        std::lock_guard<std::mutex> lock(g_watches_mu);
+        auto it = g_watches.find(id);
+        if (it == g_watches.end()) throw IpcError("NOT_FOUND", "no such watchId");
+        it->second->store(true);
+        g_watches.erase(it);
+        return true;
+    });
+
+    // ---------- global shortcuts (RegisterHotKey → "window:shortcut" event) ----------
+
+    app.ipc().register_internal_handler("quantra:shortcut_register", [&app](const json& args, std::shared_ptr<IWebView> wv) -> json {
+        auto w = app.find_window(wv.get());
+        std::string accel = args.value("accelerator", "");
+        std::string id = args.value("id", accel);
+        if (!w || accel.empty()) throw IpcError("BAD_REQUEST", "shortcut_register needs {accelerator}");
+        if (!w->register_shortcut(id, accel)) {
+            throw IpcError("UNAVAILABLE", "hotkey registration failed — already claimed by another app?");
+        }
+        return {{"id", id}};
+    });
+
+    app.ipc().register_internal_handler("quantra:shortcut_unregister", [&app](const json& args, std::shared_ptr<IWebView> wv) -> json {
+        auto w = app.find_window(wv.get());
+        std::string id = args.value("id", "");
+        if (!w || id.empty()) throw IpcError("BAD_REQUEST", "shortcut_unregister needs {id}");
+        w->unregister_shortcut(id);
+        return true;
     });
 }
 

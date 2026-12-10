@@ -102,6 +102,7 @@ Window events are emitted to JS as `window:<name>`:
 | `window:navigation` | `{ phase: 'starting'\|'completed', url }` |
 | `window:deep_link` | `{ url }` — deep link delivered to a running instance |
 | `window:tray:menu` | `{ id }` — tray context-menu item clicked |
+| `window:shortcut` | `{ id }` — global hotkey pressed (`shortcuts.register`) |
 
 ## `app` — application
 
@@ -173,6 +174,13 @@ const tmp = await fs.tempdir('myapp');                  // unique temp dir
 const exists = await fs.exists('$APPDATA/my-app');
 const { isDir, size } = await fs.stat('$APPDATA/my-app/data');
 
+// Watch a directory tree — changes arrive as "fs:watch" events:
+const { watchId } = await fs.watch('$APPDATA/my-app');
+await listen<{ path: string; changes: { file: string; action: string }[] }>(
+  'fs:watch', (e) => console.log(e.changes)
+);
+await fs.unwatch(watchId);
+
 const b64 = await fs.readBinaryFile('$APPDATA/my-app/blob.bin');
 await fs.writeBinaryFile('$APPDATA/my-app/blob.bin', b64);
 ```
@@ -221,6 +229,20 @@ const { id, cancelled } = await menu.showContext([
   { id: 'copy', label: 'Copy' },
   { id: 'paste', label: 'Paste' },
 ]);
+```
+
+## `shortcuts` — system-wide hotkeys
+
+Registers a real global hotkey (`RegisterHotKey` on Windows) — fires even when the app is unfocused.
+
+```typescript
+import { shortcuts, listen } from 'quantra-api';
+
+await shortcuts.register('Ctrl+Shift+K', 'palette');
+await listen<{ id: string }>('window:shortcut', ({ id }) => {
+  if (id === 'palette') openCommandPalette();
+});
+await shortcuts.unregister('palette');
 ```
 
 ## `http` — native HTTP client
