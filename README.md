@@ -240,6 +240,12 @@ int main(int argc, char* argv[]) {
 
 ---
 
+## Real-World Testing
+
+- **[QuantraTortureChamber](https://github.com/GabrielTBeserra/QuantraTortureChamber)** — a stress-test app built with Quantra that exercises the framework's IPC, window, filesystem, and event APIs in a real project.
+
+---
+
 ## Documentation
 
 Full documentation is available in the [`docs/`](docs/) directory (VitePress, deployed to GitHub Pages via `.github/workflows/docs.yml`).
