@@ -1,6 +1,6 @@
 # Build directories
 build/
-bin/
+/bin/
 obj/
 dist/
 out/
