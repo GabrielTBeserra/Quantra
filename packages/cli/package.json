@@ -1,6 +1,6 @@
 {
   "name": "quantra-cli",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Command line interface for Quantra desktop applications (dev, build, package)",
   "bin": {
     "quantra": "bin/quantra.js",
